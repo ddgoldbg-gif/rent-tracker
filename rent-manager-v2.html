@@ -85,7 +85,24 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px
 </div>
 <script>
 const KEY='rent_manager_bg_v2';
-let db=JSON.parse(localStorage.getItem(KEY)||'{"tenants":[],"properties":[],"payments":[],"deposits":[]}');
+const OLD_KEY='rent_manager_bg_v1';
+function migrate(oldDb){
+  const db={tenants:[],properties:[],payments:[],deposits:[]};
+  (oldDb.tenants||[]).forEach(t=>db.tenants.push({id:t.id,name:t.name,phones:t.contact?[t.contact]:[]}));
+  (oldDb.properties||[]).forEach(p=>db.properties.push({id:p.id,name:p.name,rent:p.rent,tenant:p.tenant,tax:p.tax,expenses:[]}));
+  (oldDb.payments||[]).forEach(p=>{
+    const months=p.from&&p.to?monthsBetween(p.from,p.to):(p.month?[p.month]:[]);
+    db.payments.push({id:p.id,property:p.property,tenantName:p.tenantName,from:p.from||(p.month?p.month+'-01':''),to:p.to||(p.month?new Date(p.month+'-01').toISOString().slice(0,10):''),amount:p.amount,months:months,perMonth:months.length?p.amount/months.length:0});
+  });
+  (oldDb.deposits||[]).forEach(d=>db.deposits.push(d));
+  return db;
+}
+let db;
+const savedV2=localStorage.getItem(KEY);
+const savedV1=localStorage.getItem(OLD_KEY);
+if(savedV2){db=JSON.parse(savedV2);}
+else if(savedV1){db=migrate(JSON.parse(savedV1));localStorage.setItem(KEY,JSON.stringify(db));}
+else{db={tenants:[],properties:[],payments:[],deposits:[]};}
 const money=n=>(Number(n)||0).toLocaleString('bg-BG',{style:'currency',currency:'EUR'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(db));render()};
