@@ -378,6 +378,10 @@ function preserveFormerTenant(selectId,tenantId){
     sel.innerHTML=`<option value="${tenantId}">${esc(t.name)} (бивш)</option>`+sel.innerHTML;
   }
 }
+function setTenantFormer(t,former){
+  t.former=former;
+  if(former)db.properties.forEach(p=>{if(p.tenant===t.id)p.tenant='';});
+}
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 // ---- Encryption helpers (AES-GCM + PBKDF2) ----
@@ -967,7 +971,7 @@ document.getElementById('editTenantForm').addEventListener('submit',e=>{
   t.name=f.get('name');
   t.phones=[f.get('phone1'),f.get('phone2')].filter(Boolean).concat((t.phones||[]).slice(2));
   t.comment=f.get('comment');
-  t.former=f.has('former');
+  setTenantFormer(t,f.has('former'));
   cancelTenantEdit(); save();
 });
 
@@ -1167,6 +1171,7 @@ document.getElementById('importFile').addEventListener('change',e=>{
 function getPropertyDebt(propId){
   const prop=byId(db.properties,propId);
   if(!prop)return {paidThrough:null, owedAmount:0, owedFrom:null, owedTo:null, overdue:false};
+  if(!prop.tenant)return {paidThrough:null, owedAmount:0, owedFrom:null, owedTo:null, overdue:false};
   const rent=Number(prop.rent)||0;
   const props=db.payments.filter(p=>p.property===propId&&(!p.tenantId||p.tenantId===prop.tenant));
   const paid=props.reduce((s,p)=>s+Number(p.amount||0),0);
