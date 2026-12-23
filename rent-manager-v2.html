@@ -117,7 +117,6 @@ form.row>button{width:100%}
 <div class="field"><label>Име и фамилия</label><input name="name" required></div>
 <div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
 <div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
-<div class="field"><label>Телефон 3 (по желание)</label><input name="phone3" type="tel"></div>
 <div class="field"><label>Коментар</label><textarea name="comment" rows="2" placeholder="Бележки за наемателя"></textarea></div>
 <button>Добави наемател</button></form></div>
 <div class="panel"><h2>Наематели</h2><div id="tenantList"></div></div>
@@ -127,7 +126,6 @@ form.row>button{width:100%}
 <div class="field"><label>Име и фамилия</label><input name="name" required></div>
 <div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
 <div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
-<div class="field"><label>Телефон 3 (по желание)</label><input name="phone3" type="tel"></div>
 <div class="field"><label>Коментар</label><textarea name="comment" rows="2"></textarea></div>
 <button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelTenantEdit()">Отказ</button>
 </form></div>
@@ -560,7 +558,7 @@ document.getElementById('nav').addEventListener('click',e=>{let b=e.target.close
 document.getElementById('tenantForm').addEventListener('submit',e=>{
   e.preventDefault();
   let f=new FormData(e.target);
-  const phones=[f.get('phone1'),f.get('phone2'),f.get('phone3')].filter(Boolean);
+  const phones=[f.get('phone1'),f.get('phone2')].filter(Boolean);
   db.tenants.push({id:id(),name:f.get('name'),phones:phones,comment:f.get('comment')});
   e.target.reset();save();
 });
@@ -574,7 +572,6 @@ function editTenant(key){
   form.elements.name.value=t.name;
   form.elements.phone1.value=phones[0]||'';
   form.elements.phone2.value=phones[1]||'';
-  form.elements.phone3.value=phones[2]||'';
   form.elements.comment.value=t.comment||'';
   panel.classList.remove('hidden');
   panel.scrollIntoView({behavior:'smooth',block:'center'});
@@ -585,7 +582,7 @@ document.getElementById('editTenantForm').addEventListener('submit',e=>{
   const f=new FormData(e.target), t=byId(db.tenants,f.get('id'));
   if(!t)return;
   t.name=f.get('name');
-  t.phones=[f.get('phone1'),f.get('phone2'),f.get('phone3')].filter(Boolean);
+  t.phones=[f.get('phone1'),f.get('phone2')].filter(Boolean).concat((t.phones||[]).slice(2));
   t.comment=f.get('comment');
   cancelTenantEdit(); save();
 });
