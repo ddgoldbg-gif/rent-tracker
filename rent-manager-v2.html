@@ -684,16 +684,16 @@ function render(){
       return {p,st,debt,payBtn,transferBtn,actions};
     });
     document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя','Действия'],extRows.map(({p,st,debt,actions})=>`<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td><td><div class="actions">${actions}</div></td></tr>`));
-    document.getElementById('externalCards').innerHTML=extRows.map(({p,st,debt,payBtn,transferBtn})=>`<div class="mcard">
-      <div class="mcard-head"><b>${esc(p.name)}</b><span class="tag gold">Външен</span></div>
-      <div class="mcard-tenant muted">${esc(byId(db.tenants,p.tenant)?.name||'—')}</div>
-      <div class="mcard-nums">
-        <div><small>Събрано</small><b>${money(st.collected)}</b></div>
-        <div><small>За предаване</small><b class="amount">${money(st.pending)}</b></div>
-      </div>
-      <div class="mcard-sub muted">Прехвърлено на собственика: ${money(st.transferred)} · Дължимо от наемателя: ${money(debt.owedAmount)}</div>
-      ${payBtn}${transferBtn}
-    </div>`).join('');
+    document.getElementById('externalCards').innerHTML=extRows.map(({p,st,debt,payBtn,transferBtn})=>mcard({
+      title:esc(p.name),
+      tag:'<span class="tag gold">Външен</span>',
+      subtitle:esc(byId(db.tenants,p.tenant)?.name||'—'),
+      nums:[
+        {label:'За предаване',value:money(st.pending),class:'amount'},
+        {label:'Дължимо от наемателя',value:money(debt.owedAmount),class:'amount'+(debt.owedAmount>0.005?' due':'')}
+      ],
+      actions:payBtn+transferBtn
+    })).join('');
   }
   
   fillReportYears();
