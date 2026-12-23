@@ -52,6 +52,14 @@ td{font-size:14px}
 .header-actions{display:flex;gap:8px;flex-wrap:wrap}
 .expense-item{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding:8px 12px;background:#f7f7fa;border-radius:10px;font-size:13px}
 .expense-item input{flex:1;padding:6px;font-size:13px}
+.table-wrap{overflow-x:auto}
+svg{max-width:100%}
+#bottomNav{display:none}
+#moreSheet{position:fixed;inset:0;z-index:150}
+#moreSheet .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+#moreSheet .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px rgba(0,0,0,.15)}
+#moreSheet .sheet h2{margin:0 0 12px;font-size:18px}
+#moreSheet .sheet button{display:block;width:100%;margin-bottom:8px;background:#f0f0f4;color:var(--green)}
 @media(max-width:760px){
 h1{font-size:28px}
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -61,6 +69,28 @@ header{padding:22px 16px 8px}
 .metric strong{font-size:24px}
 th,td{padding:8px}
 form.row>button{width:100%}
+nav#nav{display:none}
+#bottomNav{position:fixed;left:0;right:0;bottom:0;z-index:120;display:flex;background:rgba(255,255,255,.97);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+#bottomNav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:transparent;color:var(--muted);font-size:11px;font-weight:600;min-height:0;padding:6px 2px;border-radius:12px;box-shadow:none}
+#bottomNav button .icon{font-size:20px;line-height:1}
+#bottomNav button.active{background:var(--green-soft);color:var(--green)}
+.wrap{padding-bottom:110px}
+.field{min-width:100%}
+.header-actions button{flex:1;font-size:13px;padding:10px 8px}
+.table-wrap{overflow-x:visible}
+table,tbody,tr,td{display:block;width:100%}
+thead{display:none}
+tbody tr{background:#f7f7fa;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:6px 0}
+td{padding:6px 12px;border-bottom:0;font-size:14px}
+td::before{content:attr(data-label);display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:2px}
+td:first-child{font-size:16px;font-weight:700;padding-top:10px}
+td:first-child::before{display:none}
+td[data-label="Действия"]{padding-top:8px;padding-bottom:10px}
+td[data-label="Действия"]::before{display:none}
+td[data-label="Действия"] .actions{width:100%}
+td[data-label="Действия"] .actions button{flex:1;min-height:40px}
+td[data-label="Действия"]>button{width:100%;min-height:42px}
+button.quick{background:var(--green);color:#fff}
 }
 </style>
 </head>
@@ -208,7 +238,25 @@ form.row>button{width:100%}
 <div class="panel"><h2>Дългове по имоти</h2><div id="chartDebts"></div></div>
 </section>
 <div id="syncStatus" class="note" style="margin-bottom:8px"></div>
-<p class="note">Версия 2. Данните се пазят локално в този браузър и на това устройство. Използвай „Изтегли резервно копие“ редовно. За достъп от различни устройства ще добавим защитена онлайн база данни и вход с парола.</p>
+<p class="note">Данните са криптирани с парола и синхронизирани в защитена облачна база. Прави „Изтегли резервно копие“ редовно.</p>
+</div>
+<div id="bottomNav">
+<button class="active" data-tab="dashboard"><span class="icon">📊</span>Табло</button>
+<button data-tab="properties"><span class="icon">🏠</span>Имоти</button>
+<button data-tab="tenants"><span class="icon">👤</span>Наематели</button>
+<button data-tab="payments"><span class="icon">💶</span>Плащания</button>
+<button id="moreBtn"><span class="icon">⋯</span><span id="moreLabel">Още</span></button>
+</div>
+<div id="moreSheet" class="hidden">
+<div class="backdrop" onclick="closeMoreSheet()"></div>
+<div class="sheet">
+<h2>Още</h2>
+<button data-tab="deposits">Депозити</button>
+<button data-tab="transfers">Прехвърляния</button>
+<button data-tab="reports">Справки</button>
+<button data-tab="stats">Статистики</button>
+<button class="secondary" onclick="closeMoreSheet()">Отказ</button>
+</div>
 </div>
 <div id="passModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;z-index:200;padding:20px">
 <div style="background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%">
@@ -223,7 +271,7 @@ form.row>button{width:100%}
 </div>
 </div>
 </div>
-<div id="docModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;z-index:100;padding:20px">
+<div id="docModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;z-index:180;padding:20px">
 <div style="background:#fff;border-radius:16px;padding:16px;max-width:90%;max-height:90%;overflow:auto">
 <img id="docModalImg" style="max-width:100%;max-height:70vh;border-radius:8px">
 <div style="margin-top:12px;text-align:right"><button class="secondary" onclick="closeDocModal()">Затвори</button></div>
@@ -371,7 +419,8 @@ function fillSelects(){
 
 function table(headers,rows){
   if(!rows.length)return '<div class="empty">Все още няма записи.</div>';
-  return `<div style="overflow-x:auto"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const body=rows.map(r=>{let i=0;return r.replace(/<td>/g,()=>`<td data-label="${esc(headers[i++]||'')}">`);}).join('');
+  return `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function getTransferStatus(propId){
@@ -480,7 +529,7 @@ function render(){
     debtDetails.map(d=>{
       const status=d.owedAmount<=0.005?'<span class="tag">Платен</span>':(d.overdue?'<span class="tag no">Просрочено</span>':'<span class="tag no">Текущ период</span>');
       const owedInfo=d.owedFrom?`<span class="muted">${fmtDate(d.owedFrom)} – ${fmtDate(d.owedTo)}</span>`:'—';
-      const action=d.owedAmount>0.005?`<button class="secondary" onclick="quickPay('${d.prop.id}')">Платено ✓</button>`:'—';
+      const action=d.owedAmount>0.005?`<button class="secondary quick" onclick="quickPay('${d.prop.id}')">Платено ✓</button>`:'—';
       return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtDate(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td><td>${action}</td></tr>`;
     })
   );
@@ -492,7 +541,7 @@ function render(){
     document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя','Действия'],extProps.map(p=>{
       const st=getTransferStatus(p.id);
       const debt=getPropertyDebt(p.id);
-      const actions=[debt.owedAmount>0.005?`<button class="secondary" onclick="quickPay('${p.id}')">Платено ✓</button>`:'',st.pending>0.005?`<button class="secondary" onclick="quickTransfer('${p.id}')">Предах ✓</button>`:''].filter(Boolean).join('')||'—';
+      const actions=[debt.owedAmount>0.005?`<button class="secondary quick" onclick="quickPay('${p.id}')">Платено ✓</button>`:'',st.pending>0.005?`<button class="secondary quick" onclick="quickTransfer('${p.id}')">Предах ✓</button>`:''].filter(Boolean).join('')||'—';
       return `<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td><td><div class="actions">${actions}</div></td></tr>`;
     }));
   }
@@ -671,7 +720,27 @@ document.getElementById('editTransferForm').addEventListener('submit',e=>{
   t.amount=Math.round(Number(f.get('amount')));
   cancelTransferEdit(); save();
 });
-document.getElementById('nav').addEventListener('click',e=>{let b=e.target.closest('button[data-tab]');if(!b)return;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('body section').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab))});
+const MORE_TABS={deposits:'Депозити',transfers:'Прехвърляния',reports:'Справки',stats:'Статистики'};
+function switchTab(id){
+  document.querySelectorAll('body section').forEach(x=>x.classList.toggle('hidden',x.id!==id));
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
+  document.querySelectorAll('#bottomNav button[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
+  const isMore=!!MORE_TABS[id];
+  document.getElementById('moreBtn').classList.toggle('active',isMore);
+  document.getElementById('moreLabel').textContent=isMore?MORE_TABS[id]:'Още';
+  closeMoreSheet();
+  window.scrollTo(0,0);
+}
+function openMoreSheet(){document.getElementById('moreSheet').classList.remove('hidden')}
+function closeMoreSheet(){document.getElementById('moreSheet').classList.add('hidden')}
+document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)switchTab(b.dataset.tab)});
+document.getElementById('bottomNav').addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  if(b.id==='moreBtn'){openMoreSheet();return;}
+  if(b.dataset.tab)switchTab(b.dataset.tab);
+});
+document.getElementById('moreSheet').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)switchTab(b.dataset.tab)});
 
 document.getElementById('tenantForm').addEventListener('submit',e=>{
   e.preventDefault();
