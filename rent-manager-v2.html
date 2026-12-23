@@ -153,12 +153,12 @@ function render(){
   }));
   
   // Payments history with month breakdown
-  document.getElementById('paymentList').innerHTML=table(['Имот / наемател','Период','Брой месеца','Сума на месец','Обща сума','Данък 9%'],db.payments.map(p=>{
+  document.getElementById('paymentList').innerHTML=table(['Имот / наемател','Период','Брой месеца','Сума на месец','Обща сума','Данък 9%','Действия'],db.payments.map(p=>{
     const prop=byId(db.properties,p.property);
     const months=monthsBetween(p.from,p.to);
     const perMonth=months.length?p.amount/months.length:0;
     const tax=prop?.tax?p.amount*.09:0;
-    return `<tr><td>${esc(prop?.name||'Изтрит имот')}<br><span class="muted">${esc(p.tenantName||byId(db.tenants,prop?.tenant)?.name||'')}</span></td><td>${fmtDate(p.from)} – ${fmtDate(p.to)}<br><span class="muted">${months.map(fmtMonth).join(', ')}</span></td><td>${months.length}</td><td>${money(perMonth)}</td><td>${money(p.amount)}</td><td>${prop?.tax?money(tax):'—'}</td></tr>`;
+    return `<tr><td>${esc(prop?.name||'Изтрит имот')}<br><span class="muted">${esc(p.tenantName||byId(db.tenants,prop?.tenant)?.name||'')}</span></td><td>${fmtDate(p.from)} – ${fmtDate(p.to)}<br><span class="muted">${months.map(fmtMonth).join(', ')}</span></td><td>${months.length}</td><td>${money(perMonth)}</td><td>${money(p.amount)}</td><td>${prop?.tax?money(tax):'—'}</td><td><button class="danger" onclick="del('payments','${p.id}')">Изтрий</button></td></tr>`;
   }).sort((a,b)=>0));
   
   // Deposits list
