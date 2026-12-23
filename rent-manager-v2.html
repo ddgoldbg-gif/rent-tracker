@@ -84,6 +84,9 @@ svg{max-width:100%}
 .mcard-nums b.profit{color:var(--green)}
 .tenant-detail-block{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .tenant-detail-block>b{font-size:15px}
+.mcard.former{background:#ececf0}
+.mcard.former .mcard-head b{color:var(--muted)}
+.mcard.former .mcard-nums>div{background:#f7f7fa}
 @media(max-width:760px){
 h1{font-size:28px}
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -182,6 +185,7 @@ header{padding:16px 16px 4px}
 
 <div class="panel"><h2>Наематели на моите имоти</h2><div id="tenantList" class="mtable"></div><div id="tenantCards" class="mcards"></div></div>
 <div class="panel hidden" id="externalTenantsPanel"><h2>Наематели на външни имоти</h2><div id="tenantListExternal" class="mtable"></div><div id="tenantCardsExternal" class="mcards"></div></div>
+<div class="panel hidden" id="formerTenantsPanel"><h2>Бивши наематели</h2><div id="tenantListFormer" class="mtable"></div><div id="tenantCardsFormer" class="mcards"></div></div>
 <div class="panel hidden" id="tenantDetailsPanel"><h2 id="tenantDetailsTitle">Детайли за наемател</h2><div id="tenantDetailsBody"></div><div style="margin-top:12px"><button class="secondary" onclick="closeTenantDetails()">Затвори</button></div></div>
 <div class="panel hidden" id="editTenantPanel"><h2>Редактирай наемател</h2>
 <form id="editTenantForm" class="row">
@@ -190,6 +194,7 @@ header{padding:16px 16px 4px}
 <div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
 <div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
 <div class="field"><label>Коментар</label><textarea name="comment" rows="2"></textarea></div>
+<div class="field"><label>Статус</label><label><input name="former" type="checkbox"> Бивш наемател (вече не е активен)</label></div>
 <button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelTenantEdit()">Отказ</button>
 </form></div>
 <div class="panel hidden" id="contractsPanel"><h2 id="contractsTitle">Договори</h2>
@@ -205,6 +210,7 @@ header{padding:16px 16px 4px}
 <div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
 <div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
 <div class="field"><label>Коментар</label><textarea name="comment" rows="2" placeholder="Бележки за наемателя"></textarea></div>
+<div class="field"><label>Статус</label><label><input name="former" type="checkbox"> Бивш наемател (вече не е активен)</label></div>
 <button>Добави наемател</button></form></div>
 </section>
 <section id="payments" class="hidden">
@@ -365,6 +371,13 @@ const save=async()=>{
 const byId=(arr,id)=>arr.find(x=>x.id===id);
 const telHref=ph=>'tel:'+String(ph).replace(/[^+\d]/g,'');
 const phoneLinks=list=>(list||[]).filter(Boolean).map(ph=>`<a class="phone-link" href="${telHref(ph)}">${esc(ph)}</a>`).join(', ');
+function preserveFormerTenant(selectId,tenantId){
+  const t=byId(db.tenants,tenantId);
+  const sel=document.getElementById(selectId);
+  if(t&&t.former&&sel&&!sel.innerHTML.includes(`value="${tenantId}"`)){
+    sel.innerHTML=`<option value="${tenantId}">${esc(t.name)} (бивш)</option>`+sel.innerHTML;
+  }
+}
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 // ---- Encryption helpers (AES-GCM + PBKDF2) ----
@@ -454,8 +467,9 @@ function fillSelects(){
   ['depositProperty','editDepositProperty'].forEach(x=>document.getElementById(x).innerHTML=propOptsOptional);
   document.getElementById('propertyTenant').innerHTML='<option value="">Без наемател</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
   const tenantOpts='<option value="">Без наемател</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
-  document.getElementById('paymentTenant').innerHTML=tenantOpts;
-  document.getElementById('editPaymentTenant').innerHTML=tenantOpts;
+  const paymentTenantOpts='<option value="">Без наемател</option>'+db.tenants.filter(t=>!t.former).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  document.getElementById('paymentTenant').innerHTML=paymentTenantOpts;
+  document.getElementById('editPaymentTenant').innerHTML=paymentTenantOpts;
   document.getElementById('depositTenant').innerHTML=db.tenants.length?'<option value="">Избери наемател…</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join(''):'<option value="">Добави първо наемател</option>';
   document.getElementById('editDepositTenant').innerHTML=tenantOpts;
   document.getElementById('transferProperty').innerHTML=db.properties.filter(p=>p.external).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')||'<option value="">Добави първо външен имот</option>';
@@ -463,7 +477,7 @@ function fillSelects(){
 
 function mcard(o){
   const nums=(o.nums||[]).map(n=>`<div><small>${esc(n.label)}</small><b class="${n.class||''}">${n.value}</b></div>`).join('');
-  return `<div class="mcard">
+  return `<div class="mcard${o.class?' '+o.class:''}">
     <div class="mcard-head"${o.onclick?` onclick="${o.onclick}" style="cursor:pointer"`:''}><b>${o.title}</b>${o.tag||''}</div>
     ${o.subtitle?`<div class="mcard-tenant muted">${o.subtitle}</div>`:''}
     ${nums?`<div class="mcard-nums${(o.nums||[]).length>=3?' cols3':''}">${nums}</div>`:''}
@@ -502,14 +516,16 @@ function render(){
   // Tenants list with multiple phones, grouped by property ownership, sorted alphabetically
   const tenantRows=db.tenants.map(t=>{
     const phoneList=(t.phones||[]).filter(Boolean);
-    const phonesHtml=phoneList.length?phoneLinks(phoneList):'—';
+    const phonesText=phoneList.map(esc).join(', ');
+    const phonesHtml=phoneList.length?(t.former?phonesText:phoneLinks(phoneList)):'—';
     const tableActionBtns=`<button class="secondary" onclick="openTenantDetails('${t.id}')">Детайли</button><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
     const tableRow=`<tr><td>${esc(t.name)}</td><td>${phonesHtml}</td><td>${esc(t.comment||'—')}</td><td><div class="actions">${tableActionBtns}</div></td></tr>`;
     const expanded=expandedTenantId===t.id;
     const cardActionBtns=`<button class="secondary" onclick="toggleTenantDetails('${t.id}')">${expanded?'Затвори':'Детайли'}</button><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
     const card=mcard({
       title:esc(t.name),
-      subtitle:phoneList.length?phoneLinks(phoneList):'',
+      class:t.former?'former':'',
+      subtitle:phonesHtml==='—'?'':phonesHtml,
       sub:t.comment?esc(t.comment):'',
       onclick:`toggleTenantDetails('${t.id}')`,
       extra:expanded?tenantDetailsInline(t):'',
@@ -519,13 +535,18 @@ function render(){
   });
   const isExternalTenant=t=>db.properties.some(p=>p.external&&p.tenant===t.id)&&!db.properties.some(p=>!p.external&&p.tenant===t.id);
   const byTenantName=(a,b)=>a.t.name.localeCompare(b.t.name,'bg',{sensitivity:'base'});
-  const ownTenantRows=tenantRows.filter(r=>!isExternalTenant(r.t)).sort(byTenantName);
-  const extTenantRows=tenantRows.filter(r=>isExternalTenant(r.t)).sort(byTenantName);
+  const activeTenantRows=tenantRows.filter(r=>!r.t.former);
+  const formerTenantRows=tenantRows.filter(r=>r.t.former).sort(byTenantName);
+  const ownTenantRows=activeTenantRows.filter(r=>!isExternalTenant(r.t)).sort(byTenantName);
+  const extTenantRows=activeTenantRows.filter(r=>isExternalTenant(r.t)).sort(byTenantName);
   document.getElementById('tenantList').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],ownTenantRows.map(r=>r.tableRow));
   document.getElementById('tenantCards').innerHTML=ownTenantRows.length?ownTenantRows.map(r=>r.card).join(''):'<div class="empty">Все още няма записи.</div>';
   document.getElementById('externalTenantsPanel').classList.toggle('hidden',extTenantRows.length===0);
   document.getElementById('tenantListExternal').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],extTenantRows.map(r=>r.tableRow));
   document.getElementById('tenantCardsExternal').innerHTML=extTenantRows.map(r=>r.card).join('');
+  document.getElementById('formerTenantsPanel').classList.toggle('hidden',formerTenantRows.length===0);
+  document.getElementById('tenantListFormer').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],formerTenantRows.map(r=>r.tableRow));
+  document.getElementById('tenantCardsFormer').innerHTML=formerTenantRows.map(r=>r.card).join('');
   
   // Properties lists: own and external separated
   const propertyHeaders=['Имот','Наем','Наемател','Разходи','Данък','Действия'];
@@ -810,7 +831,9 @@ function editPayment(key){
   form.elements.id.value=p.id;
   form.elements.property.value=p.property;
   const prop=byId(db.properties,p.property);
-  form.elements.tenantId.value=p.tenantId||(prop?prop.tenant:'')||'';
+  const selectedTenant=p.tenantId||(prop?prop.tenant:'')||'';
+  preserveFormerTenant('editPaymentTenant',selectedTenant);
+  form.elements.tenantId.value=selectedTenant;
   form.elements.monthly.value='';
   form.elements.from.value=p.from;
   form.elements.to.value=p.to;
@@ -918,7 +941,7 @@ document.getElementById('tenantForm').addEventListener('submit',e=>{
   e.preventDefault();
   let f=new FormData(e.target);
   const phones=[f.get('phone1'),f.get('phone2')].filter(Boolean);
-  db.tenants.push({id:id(),name:f.get('name'),phones:phones,comment:f.get('comment')});
+  db.tenants.push({id:id(),name:f.get('name'),phones:phones,comment:f.get('comment'),former:f.has('former')});
   e.target.reset();save();
 });
 
@@ -932,6 +955,7 @@ function editTenant(key){
   form.elements.phone1.value=phones[0]||'';
   form.elements.phone2.value=phones[1]||'';
   form.elements.comment.value=t.comment||'';
+  form.elements.former.checked=!!t.former;
   panel.classList.remove('hidden');
   panel.scrollIntoView({behavior:'smooth',block:'center'});
 }
@@ -943,6 +967,7 @@ document.getElementById('editTenantForm').addEventListener('submit',e=>{
   t.name=f.get('name');
   t.phones=[f.get('phone1'),f.get('phone2')].filter(Boolean).concat((t.phones||[]).slice(2));
   t.comment=f.get('comment');
+  t.former=f.has('former');
   cancelTenantEdit(); save();
 });
 
@@ -1361,7 +1386,7 @@ function openTenantDetails(id){
     nums:[{label:'Събрано',value:money(totalCollected)},{label:'Разходи',value:money(totalExpenses)},{label:'Печалба',value:money(totalProfit),class:totalProfit<0?'due':'profit'}]
   });
   const phoneList=(t.phones||[]).filter(Boolean);
-  const phoneHtml=phoneList.length?`<p class="note">📞 ${phoneLinks(phoneList)}</p>`:'';
+  const phoneHtml=phoneList.length?`<p class="note">📞 ${t.former?phoneList.map(esc).join(', '):phoneLinks(phoneList)}</p>`:'';
   document.getElementById('tenantDetailsTitle').textContent=t.name;
   document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(items.length?cards.join('')+(items.length>1?summary:''):'<p class="note">Няма свързан имот с този наемател.</p>');
   const panel=document.getElementById('tenantDetailsPanel');
