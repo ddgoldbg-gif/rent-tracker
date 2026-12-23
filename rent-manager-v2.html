@@ -248,18 +248,23 @@ let db={tenants:[],properties:[],payments:[],deposits:[],transfers:[]};
 let cryptoKey=null;
 let saltB64=null;
 const REMEMBER_KEY='rent_manager_bg_remember';
+const SUPA_URL='https://jiypdkudeqpedtrleixx.supabase.co/rest/v1/';
+const SUPA_KEY='sb_publishable_xXUNTXWyrqaEcRxbm2B4gA_AkrRr2bj';
 const money=n=>(Number(n)||0).toLocaleString('bg-BG',{style:'currency',currency:'EUR',maximumFractionDigits:0});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate=s=>{if(!s)return '—';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}.${m[2]}.${m[1]}`:s;};
 const save=async()=>{
+  let envelope=null;
   try{
     if(cryptoKey){
       const enc=await encryptText(JSON.stringify(db),cryptoKey);
-      localStorage.setItem(KEY,JSON.stringify({v:1,salt:saltB64,iv:enc.iv,data:enc.data}));
+      envelope={v:1,salt:saltB64,iv:enc.iv,data:enc.data};
+      localStorage.setItem(KEY,JSON.stringify(envelope));
     }else{
       localStorage.setItem(KEY,JSON.stringify(db));
     }
   }catch(e){console.error(e);}
+  if(envelope){supaPush(envelope).catch(()=>{});}
   render();
 };
 const byId=(arr,id)=>arr.find(x=>x.id===id);
@@ -1178,6 +1183,24 @@ async function exportData(){
   URL.revokeObjectURL(a.href);
 }
 
+async function supaFetch(){
+  const res=await fetch(SUPA_URL+'app_data?id=eq.rent_manager&select=payload',{
+    headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY}
+  });
+  if(!res.ok)throw new Error('supa fetch '+res.status);
+  const rows=await res.json();
+  if(!rows||!rows.length)return null;
+  try{return JSON.parse(rows[0].payload);}catch(e){return null;}
+}
+async function supaPush(envelope){
+  const res=await fetch(SUPA_URL+'app_data',{
+    method:'POST',
+    headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
+    body:JSON.stringify([{id:'rent_manager',payload:JSON.stringify(envelope),updated_at:new Date().toISOString()}])
+  });
+  if(!res.ok)throw new Error('supa push '+res.status);
+}
+
 async function boot(){
   if(!(crypto&&crypto.subtle)){
     const raw=localStorage.getItem(KEY);
@@ -1191,6 +1214,39 @@ async function boot(){
     await loadContracts();
     render();
     return;
+  }
+  let cloud=null;
+  try{cloud=await supaFetch();}catch(e){cloud=null;}
+  if(cloud&&cloud.v===1&&cloud.salt&&cloud.data){
+    let password=localStorage.getItem(REMEMBER_KEY)||'';
+    let remember=!!password;
+    let unlocked=false,attempts=0;
+    while(!unlocked){
+      if(!password){
+        const res=await promptPassword('unlock',attempts>0);
+        if(!res)break;
+        password=res.password;remember=res.remember;
+      }
+      try{
+        const key=await deriveKey(password,b64ToBuf(cloud.salt));
+        const plain=await decryptText(cloud,key);
+        db=JSON.parse(plain);
+        cryptoKey=key;saltB64=cloud.salt;
+        if(remember)localStorage.setItem(REMEMBER_KEY,password);else localStorage.removeItem(REMEMBER_KEY);
+        unlocked=true;
+      }catch(e){
+        localStorage.removeItem(REMEMBER_KEY);
+        password='';remember=false;attempts++;
+        alert('Грешна парола или данните в облака са криптирани с друга парола.');
+      }
+    }
+    if(unlocked){
+      ['tenants','properties','payments','deposits','transfers'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[];});
+      await save();
+      await loadContracts();
+      render();
+      return;
+    }
   }
   const raw=localStorage.getItem(KEY);
   let parsed=null;
@@ -1235,6 +1291,7 @@ async function boot(){
     }
   }
   ['tenants','properties','payments','deposits','transfers'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[];});
+  if(cryptoKey){await save();}
   await loadContracts();
   render();
 }
