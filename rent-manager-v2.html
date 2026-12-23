@@ -75,6 +75,10 @@ svg{max-width:100%}
 .mcard-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .mcard-actions button{flex:1;min-height:42px;font-size:14px}
 .mcard .expense-item{background:#fff}
+.phone-link{color:var(--green);font-weight:600;text-decoration:underline}
+.phone-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.phone-actions a{flex:1;min-width:140px;display:flex;align-items:center;justify-content:center;padding:12px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:600;text-decoration:none;min-height:44px}
+.mcard-nums b.profit{color:var(--green)}
 @media(max-width:760px){
 h1{font-size:28px}
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -133,6 +137,7 @@ header{padding:16px 16px 4px}
 <section id="properties" class="hidden">
 <div class="panel"><h2>Мои имоти</h2><div id="propertyList" class="mtable"></div><div id="propertyCards" class="mcards"></div></div>
 <div class="panel" id="externalPropertyPanel"><h2>Външни имоти</h2><div id="externalPropertyList" class="mtable"></div><div id="externalPropertyCards" class="mcards"></div></div>
+<div class="panel hidden" id="propertyDetailsPanel"><h2 id="propertyDetailsTitle">Детайли за имот</h2><div id="propertyDetailsBody"></div><div style="margin-top:12px"><button class="secondary" onclick="closePropertyDetails()">Затвори</button></div></div>
 <div class="panel hidden" id="editPropertyPanel"><h2>Редактирай имот</h2>
 <form id="editPropertyForm" class="row">
 <input type="hidden" name="id">
@@ -165,6 +170,7 @@ header{padding:16px 16px 4px}
 
 <div class="panel"><h2>Наематели на моите имоти</h2><div id="tenantList" class="mtable"></div><div id="tenantCards" class="mcards"></div></div>
 <div class="panel hidden" id="externalTenantsPanel"><h2>Наематели на външни имоти</h2><div id="tenantListExternal" class="mtable"></div><div id="tenantCardsExternal" class="mcards"></div></div>
+<div class="panel hidden" id="tenantDetailsPanel"><h2 id="tenantDetailsTitle">Детайли за наемател</h2><div id="tenantDetailsBody"></div><div style="margin-top:12px"><button class="secondary" onclick="closeTenantDetails()">Затвори</button></div></div>
 <div class="panel hidden" id="editTenantPanel"><h2>Редактирай наемател</h2>
 <form id="editTenantForm" class="row">
 <input type="hidden" name="id">
@@ -343,6 +349,9 @@ const save=async()=>{
   render();
 };
 const byId=(arr,id)=>arr.find(x=>x.id===id);
+const telHref=ph=>'tel:'+String(ph).replace(/[^+\d]/g,'');
+const smsHref=ph=>'sms:'+String(ph).replace(/[^+\d]/g,'');
+const phoneLinks=list=>(list||[]).filter(Boolean).map(ph=>`<a class="phone-link" href="${telHref(ph)}">${esc(ph)}</a>`).join(', ');
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 // ---- Encryption helpers (AES-GCM + PBKDF2) ----
@@ -442,7 +451,7 @@ function fillSelects(){
 function mcard(o){
   const nums=(o.nums||[]).map(n=>`<div><small>${esc(n.label)}</small><b class="${n.class||''}">${n.value}</b></div>`).join('');
   return `<div class="mcard">
-    <div class="mcard-head"><b>${o.title}</b>${o.tag||''}</div>
+    <div class="mcard-head"${o.onclick?` onclick="${o.onclick}" style="cursor:pointer"`:''}><b>${o.title}</b>${o.tag||''}</div>
     ${o.subtitle?`<div class="mcard-tenant muted">${o.subtitle}</div>`:''}
     ${nums?`<div class="mcard-nums">${nums}</div>`:''}
     ${o.sub?`<div class="mcard-sub muted">${o.sub}</div>`:''}
@@ -478,13 +487,15 @@ function render(){
   
   // Tenants list with multiple phones, grouped by property ownership, sorted alphabetically
   const tenantRows=db.tenants.map(t=>{
-    const phones=(t.phones||[]).filter(Boolean).join(', ')||'—';
-    const actionBtns=`<button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
-    const tableRow=`<tr><td>${esc(t.name)}</td><td>${esc(phones)}</td><td>${esc(t.comment||'—')}</td><td><div class="actions">${actionBtns}</div></td></tr>`;
+    const phoneList=(t.phones||[]).filter(Boolean);
+    const phonesHtml=phoneList.length?phoneLinks(phoneList):'—';
+    const actionBtns=`<button class="secondary" onclick="openTenantDetails('${t.id}')">Детайли</button><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
+    const tableRow=`<tr><td>${esc(t.name)}</td><td>${phonesHtml}</td><td>${esc(t.comment||'—')}</td><td><div class="actions">${actionBtns}</div></td></tr>`;
     const card=mcard({
       title:esc(t.name),
-      subtitle:phones!=='—'?esc(phones):'',
+      subtitle:phoneList.length?phoneLinks(phoneList):'',
       sub:t.comment?esc(t.comment):'',
+      onclick:`openTenantDetails('${t.id}')`,
       actions:`<div class="actions mcard-actions">${actionBtns}</div>`
     });
     return {t,tableRow,card};
@@ -513,12 +524,13 @@ function render(){
     }
     const tenantName=byId(db.tenants,p.tenant)?.name||'—';
     const taxTag=p.tax?'<span class="tag">9% включен</span>':'<span class="tag no">Не се начислява</span>';
-    const actionBtns=`<button class="secondary" onclick="editProperty('${p.id}')">Редактирай</button><button class="secondary" onclick="openExpenseForm('${p.id}')">+ Разход</button><button class="danger" onclick="del('properties','${p.id}')">Изтрий</button>`;
+    const actionBtns=`<button class="secondary" onclick="openPropertyDetails('${p.id}')">Детайли</button><button class="secondary" onclick="editProperty('${p.id}')">Редактирай</button><button class="secondary" onclick="openExpenseForm('${p.id}')">+ Разход</button><button class="danger" onclick="del('properties','${p.id}')">Изтрий</button>`;
     const nameCell=esc(p.name)+(transferNote?`<br><span class="muted" style="font-size:12px">${transferNote}</span>`:'');
     const tableRow=`<tr><td>${nameCell}</td><td>${money(p.rent)}</td><td>${esc(tenantName)}</td><td>${expenseList}<br><b>Общо: ${money(totalExpenses)}</b></td><td>${taxTag}</td><td><div class="actions">${actionBtns}</div></td></tr>`;
     const card=mcard({
       title:esc(p.name),
       tag:p.external?'<span class="tag gold">Външен</span>':(p.tax?'<span class="tag gold">9%</span>':''),
+      onclick:`openPropertyDetails('${p.id}')`,
       subtitle:esc(tenantName),
       nums:[{label:'Наем',value:money(p.rent)},{label:'Разходи',value:money(totalExpenses)}],
       sub:[transferNote,p.tax?'Данък 9% включен':'',expenses.length?expenseList:''].filter(Boolean).join('<br>'),
@@ -1279,6 +1291,60 @@ function compressImage(file){
     reader.onerror=reject;
     reader.readAsDataURL(file);
   });
+}
+function closeTenantDetails(){document.getElementById('tenantDetailsPanel').classList.add('hidden')}
+function openTenantDetails(id){
+  const t=byId(db.tenants,id); if(!t)return;
+  const props=db.properties.filter(p=>p.tenant===id);
+  let totalCollected=0,totalExpenses=0;
+  const cards=props.map(p=>{
+    const collected=db.payments.filter(x=>x.property===p.id&&(x.tenantId===id||x.tenantName===t.name)).reduce((s,x)=>s+Number(x.amount||0),0);
+    const from=p.startDate||'';
+    const expenses=(p.expenses||[]).filter(e=>!from||!e.date||e.date>=from).reduce((s,e)=>s+Number(e.amount||0),0);
+    totalCollected+=collected; totalExpenses+=expenses;
+    const profit=collected-expenses;
+    const st=p.external?getTransferStatus(p.id):null;
+    return mcard({
+      title:esc(p.name),
+      tag:p.external?'<span class="tag gold">Външен</span>':'',
+      subtitle:`Наем ${money(p.rent)}${from?` · От ${fmtDate(from)}`:''}`,
+      nums:[{label:'Събрано',value:money(collected)},{label:'Разходи',value:money(expenses)},{label:'Печалба',value:money(profit),class:profit<0?'due':'profit'}],
+      sub:st?`Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}`:''
+    });
+  });
+  const totalProfit=totalCollected-totalExpenses;
+  const summary=mcard({
+    title:'Общо от този наемател',
+    nums:[{label:'Събрано',value:money(totalCollected)},{label:'Разходи',value:money(totalExpenses)},{label:'Печалба',value:money(totalProfit),class:totalProfit<0?'due':'profit'}]
+  });
+  const phoneList=(t.phones||[]).filter(Boolean);
+  const phoneHtml=phoneList.length?`<div class="phone-actions">${phoneList.map(ph=>`<a href="${telHref(ph)}">📞 Обади</a><a href="${smsHref(ph)}">💬 Съобщение</a>`).join('')}</div>`:'';
+  document.getElementById('tenantDetailsTitle').textContent=t.name;
+  document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(props.length?cards.join('')+summary:'<p class="note">Няма свързан имот с този наемател.</p>');
+  const panel=document.getElementById('tenantDetailsPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function closePropertyDetails(){document.getElementById('propertyDetailsPanel').classList.add('hidden')}
+function openPropertyDetails(id){
+  const p=byId(db.properties,id); if(!p)return;
+  const collected=db.payments.filter(x=>x.property===id).reduce((s,x)=>s+Number(x.amount||0),0);
+  const expenses=(p.expenses||[]).reduce((s,e)=>s+Number(e.amount||0),0);
+  const profit=collected-expenses;
+  const st=p.external?getTransferStatus(p.id):null;
+  const debt=getPropertyDebt(id);
+  const expenseList=(p.expenses||[]).length?p.expenses.map(e=>`<div class="expense-item"><span>${esc(e.description)}: <b>${money(e.amount)}</b> <span class="muted">${fmtDate(e.date)}</span></span></div>`).join(''):'';
+  document.getElementById('propertyDetailsTitle').textContent=p.name;
+  document.getElementById('propertyDetailsBody').innerHTML=mcard({
+    title:esc(p.name),
+    tag:p.external?'<span class="tag gold">Външен</span>':(p.tax?'<span class="tag gold">9%</span>':''),
+    subtitle:`Наемател: ${esc(byId(db.tenants,p.tenant)?.name||'—')} · Наем: ${money(p.rent)}`,
+    nums:[{label:'Приходи',value:money(collected)},{label:'Разходи',value:money(expenses)},{label:'Печалба',value:money(profit),class:profit<0?'due':'profit'}],
+    sub:[st?`Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}`:'',st?`Нето за теб: ${money(st.collected-st.transferred-expenses)}`:'',p.tax?'Данък 9% включен':'',debt.owedAmount>0.005?`Дължимо от наемателя: ${money(debt.owedAmount)}`:'',expenseList].filter(Boolean).join('<br>')
+  });
+  const panel=document.getElementById('propertyDetailsPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function openContracts(tenantId){
   currentTenantId=tenantId;
