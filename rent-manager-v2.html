@@ -166,7 +166,6 @@ form.row>button{width:100%}
 <div class="panel"><h2>Запиши депозит</h2><form id="depositForm" class="row">
 <div class="field"><label>Наемател</label><select name="tenantId" id="depositTenant" required></select></div>
 <div class="field"><label>Имот (по желание)</label><select name="property" id="depositProperty"></select></div>
-<div class="field"><label>Дата на получаване</label><input name="date" type="date" required></div>
 <div class="field"><label>Сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
 <button>Запази депозит</button></form>
 <p class="note">Депозитът се води към наемателя — той го дава и нему се връща, когато излезе. Имотът се избира автоматично според наемателя, но можеш да го промениш.</p></div>
@@ -176,7 +175,6 @@ form.row>button{width:100%}
 <input type="hidden" name="id">
 <div class="field"><label>Наемател</label><select name="tenantId" id="editDepositTenant"></select></div>
 <div class="field"><label>Имот</label><select name="property" id="editDepositProperty"></select></div>
-<div class="field"><label>Дата на получаване</label><input name="date" type="date" required></div>
 <div class="field"><label>Сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
 <button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelDepositEdit()">Отказ</button>
 </form></div>
@@ -432,7 +430,7 @@ function render(){
   }));
   
   // Deposits list
-  document.getElementById('depositList').innerHTML=table(['Наемател','Имот','Получен на','Сума','Статус','Действия'],db.deposits.map(d=>`<tr><td>${esc(d.tenantName||byId(db.tenants,d.tenantId)?.name||'Без наемател')}</td><td>${esc(byId(db.properties,d.property)?.name||'—')}</td><td>${fmtDate(d.date)}</td><td>${money(d.amount)}</td><td>${d.returned?'<span class="tag">Върнат</span>':'<span class="tag">Задържан</span>'}</td><td><div class="actions"><button class="secondary" onclick="editDeposit('${d.id}')">Редактирай</button>${d.returned?'':`<button class="secondary" onclick="returnDeposit('${d.id}')">Отбележи върнат</button>`}<button class="danger" onclick="del('deposits','${d.id}')">Изтрий</button></div></td></tr>`));
+  document.getElementById('depositList').innerHTML=table(['Наемател','Имот','Сума','Статус','Действия'],db.deposits.map(d=>`<tr><td>${esc(d.tenantName||byId(db.tenants,d.tenantId)?.name||'Без наемател')}</td><td>${esc(byId(db.properties,d.property)?.name||'—')}</td><td>${money(d.amount)}</td><td>${d.returned?'<span class="tag">Върнат</span>':'<span class="tag">Задържан</span>'}</td><td><div class="actions"><button class="secondary" onclick="editDeposit('${d.id}')">Редактирай</button>${d.returned?'':`<button class="secondary" onclick="returnDeposit('${d.id}')">Отбележи върнат</button>`}<button class="danger" onclick="del('deposits','${d.id}')">Изтрий</button></div></td></tr>`));
   
   // Transfers to owners list
   document.getElementById('transferList').innerHTML=table(['Имот','Период','Брой месеца','Сума','Действия'],db.transfers.slice().sort((a,b)=>b.from.localeCompare(a.from)).map(t=>{
@@ -634,7 +632,6 @@ function editDeposit(key){
   form.elements.id.value=d.id;
   form.elements.property.value=d.property||'';
   form.elements.tenantId.value=d.tenantId||'';
-  form.elements.date.value=d.date;
   form.elements.amount.value=d.amount;
   const panel=document.getElementById('editDepositPanel');
   panel.classList.remove('hidden');
@@ -649,7 +646,6 @@ document.getElementById('editDepositForm').addEventListener('submit',e=>{
   d.property=f.get('property')||'';
   d.tenantId=tenantId;
   d.tenantName=byId(db.tenants,tenantId)?.name||'';
-  d.date=f.get('date');
   d.amount=Math.round(Number(f.get('amount')));
   cancelDepositEdit(); save();
 });
@@ -746,7 +742,7 @@ document.getElementById('depositForm').addEventListener('submit',e=>{
   let f=new FormData(e.target);
   const tenantId=f.get('tenantId');
   if(!tenantId){alert('Избери наемател за депозита.');return;}
-  db.deposits.push({id:id(),tenantId:tenantId,tenantName:byId(db.tenants,tenantId)?.name||'',property:f.get('property')||'',date:f.get('date'),amount:Math.round(Number(f.get('amount'))),returned:false});
+  db.deposits.push({id:id(),tenantId:tenantId,tenantName:byId(db.tenants,tenantId)?.name||'',property:f.get('property')||'',date:new Date().toISOString().slice(0,10),amount:Math.round(Number(f.get('amount'))),returned:false});
   e.target.reset();save();
 });
 
