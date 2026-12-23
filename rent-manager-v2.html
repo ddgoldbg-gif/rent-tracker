@@ -81,8 +81,6 @@ svg{max-width:100%}
 .mcard-actions button{flex:1;min-height:42px;font-size:14px}
 .mcard .expense-item{background:#fff}
 .phone-link{color:var(--green);font-weight:600;text-decoration:underline}
-.phone-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-.phone-actions a{flex:1;min-width:120px;display:flex;align-items:center;justify-content:center;padding:12px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:600;text-decoration:none;min-height:44px}
 .mcard-nums b.profit{color:var(--green)}
 @media(max-width:760px){
 h1{font-size:28px}
@@ -361,7 +359,6 @@ const save=async()=>{
 };
 const byId=(arr,id)=>arr.find(x=>x.id===id);
 const telHref=ph=>'tel:'+String(ph).replace(/[^+\d]/g,'');
-const smsHref=ph=>'sms:'+String(ph).replace(/[^+\d]/g,'');
 const phoneLinks=list=>(list||[]).filter(Boolean).map(ph=>`<a class="phone-link" href="${telHref(ph)}">${esc(ph)}</a>`).join(', ');
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
@@ -1329,7 +1326,7 @@ function openTenantDetails(id){
     nums:[{label:'Събрано',value:money(totalCollected)},{label:'Разходи',value:money(totalExpenses)},{label:'Печалба',value:money(totalProfit),class:totalProfit<0?'due':'profit'}]
   });
   const phoneList=(t.phones||[]).filter(Boolean);
-  const phoneHtml=phoneList.length?`<div class="phone-actions">${phoneList.map(ph=>`<a href="${telHref(ph)}">📞 Обади</a><a href="${smsHref(ph)}">💬 Съобщение</a>`).join('')}</div>`:'';
+  const phoneHtml=phoneList.length?`<p class="note">📞 ${phoneLinks(phoneList)}</p>`:'';
   document.getElementById('tenantDetailsTitle').textContent=t.name;
   document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(props.length?cards.join('')+(props.length>1?summary:''):'<p class="note">Няма свързан имот с този наемател.</p>');
   const panel=document.getElementById('tenantDetailsPanel');
