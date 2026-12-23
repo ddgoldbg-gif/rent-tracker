@@ -77,6 +77,7 @@ form.row>button{width:100%}
 <div class="metric"><small>Оставащи за събиране (мои)</small><strong id="mDue">0 €</strong></div>
 <div class="metric"><small>Разходи през месеца</small><strong id="mExpenses">0 €</strong></div>
 </div>
+<div class="panel hidden" id="quickPanel"><h2 id="quickTitle"></h2><div id="quickBody"></div></div>
 <div class="panel"><h2>Текущи задължения (мои имоти)</h2><div id="dueList"></div></div>
 <div class="panel" id="externalPanel"><h2>Външни имоти</h2><div id="externalList"></div></div>
 </section>
@@ -377,11 +378,12 @@ function render(){
   document.getElementById('mExpenses').textContent=money(expenses);
   
   // Due list with debt details
-  document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Платено до','Дължи за','Дължима сума','Статус'],
+  document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Платено до','Дължи за','Дължима сума','Статус','Действия'],
     debtDetails.map(d=>{
       const status=d.owedAmount<=0.005?'<span class="tag">Платен</span>':(d.overdue?'<span class="tag no">Просрочено</span>':'<span class="tag no">Текущ период</span>');
       const owedInfo=d.owedFrom?`<span class="muted">${fmtDate(d.owedFrom)} – ${fmtDate(d.owedTo)}</span>`:'—';
-      return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtDate(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td></tr>`;
+      const action=d.owedAmount>0.005?`<button class="secondary" onclick="quickPay('${d.prop.id}')">Платено ✓</button>`:'—';
+      return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtDate(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td><td>${action}</td></tr>`;
     })
   );
   
@@ -389,10 +391,11 @@ function render(){
   const extProps=db.properties.filter(p=>p.external);
   document.getElementById('externalPanel').classList.toggle('hidden',extProps.length===0);
   if(extProps.length){
-    document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя'],extProps.map(p=>{
+    document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя','Действия'],extProps.map(p=>{
       const st=getTransferStatus(p.id);
       const debt=getPropertyDebt(p.id);
-      return `<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td></tr>`;
+      const actions=[debt.owedAmount>0.005?`<button class="secondary" onclick="quickPay('${p.id}')">Платено ✓</button>`:'',st.pending>0.005?`<button class="secondary" onclick="quickTransfer('${p.id}')">Предах ✓</button>`:''].filter(Boolean).join('')||'—';
+      return `<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td><td><div class="actions">${actions}</div></td></tr>`;
     }));
   }
   
@@ -782,6 +785,81 @@ function getPropertyDebt(propId){
   const owedTo=owedAmount>0.005?iso(new Date(addMonths(start,k+1).getTime()-86400000)):null;
   const overdue=owedAmount>0.005&&!!owedFrom&&new Date(owedFrom)<periodStart;
   return {paidThrough, owedAmount, owedFrom, owedTo, overdue};
+}
+
+// ---- Quick actions (1-2 clicks) ----
+let quickPropertyId=null;
+function quickPay(propId){
+  const prop=byId(db.properties,propId);
+  if(!prop)return;
+  const debt=getPropertyDebt(propId);
+  if(debt.owedAmount<=0.005)return;
+  const rent=Number(prop.rent)||0;
+  const defMonths=rent>0?Math.max(1,Math.ceil(debt.owedAmount/rent)):1;
+  quickPropertyId=propId;
+  document.getElementById('quickTitle').textContent='Отбележи плащане — '+prop.name;
+  document.getElementById('quickBody').innerHTML=`
+    <div class="row">
+      <div class="field"><label>Брой месеца</label><input type="number" id="quickMonths" min="1" step="1" value="${defMonths}"></div>
+      <div class="field"><label>Общо (€)</label><input type="number" id="quickTotal" min="1" step="1" value="${Math.round(defMonths*rent)}"></div>
+    </div>
+    <p class="note">Периодът започва от ${fmtDate(debt.owedFrom)} · наем ${money(rent)}/мес. Увеличи броя месеца, ако наемателят предплаща следващи периоди.</p>
+    <button onclick="saveQuickPayment()">Запази плащането</button>
+    <button class="secondary" onclick="hideQuickPanel()">Отказ</button>`;
+  const panel=document.getElementById('quickPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+  document.getElementById('quickMonths').addEventListener('input',e=>{
+    document.getElementById('quickTotal').value=Math.max(1,parseInt(e.target.value)||1)*rent;
+  });
+}
+function saveQuickPayment(){
+  const prop=byId(db.properties,quickPropertyId);
+  if(!prop)return;
+  const debt=getPropertyDebt(quickPropertyId);
+  const months=Math.max(1,parseInt(document.getElementById('quickMonths').value)||1);
+  const rent=Number(prop.rent)||0;
+  const total=Math.round(Number(document.getElementById('quickTotal').value)||months*rent);
+  const from=new Date(debt.owedFrom||iso(new Date()).slice(0,7)+'-01');
+  const to=new Date(addMonths(from,months).getTime()-86400000);
+  const tenantId=prop.tenant||'';
+  db.payments.push({id:id(),property:prop.id,tenantId:tenantId,tenantName:byId(db.tenants,tenantId)?.name||'',from:iso(from),to:iso(to),amount:total});
+  hideQuickPanel();
+  save();
+}
+function quickTransfer(propId){
+  const prop=byId(db.properties,propId);
+  if(!prop)return;
+  const st=getTransferStatus(propId);
+  if(st.pending<=0.005)return;
+  quickPropertyId=propId;
+  const today=iso(new Date());
+  document.getElementById('quickTitle').textContent='Отбележи предаване — '+prop.name;
+  document.getElementById('quickBody').innerHTML=`
+    <div class="row">
+      <div class="field"><label>Дата</label><input type="date" id="quickDate" value="${today}"></div>
+      <div class="field"><label>Сума (€)</label><input type="number" id="quickAmount" min="1" step="1" value="${Math.round(st.pending)}"></div>
+    </div>
+    <p class="note">За предаване: ${money(st.pending)}. Можеш да въведеш и по-малка сума.</p>
+    <button onclick="saveQuickTransfer()">Запази предаването</button>
+    <button class="secondary" onclick="hideQuickPanel()">Отказ</button>`;
+  const panel=document.getElementById('quickPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function saveQuickTransfer(){
+  const prop=byId(db.properties,quickPropertyId);
+  if(!prop)return;
+  const date=document.getElementById('quickDate').value||iso(new Date());
+  const amount=Math.round(Number(document.getElementById('quickAmount').value)||0);
+  if(amount<=0)return;
+  db.transfers.push({id:id(),property:prop.id,from:date,to:date,amount:amount});
+  hideQuickPanel();
+  save();
+}
+function hideQuickPanel(){
+  document.getElementById('quickPanel').classList.add('hidden');
+  quickPropertyId=null;
 }
 
 // ---- Contracts (IndexedDB) ----
