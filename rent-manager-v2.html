@@ -348,15 +348,13 @@ function render(){
     let k=0;
     while(addMonths(start,k+1)<=today)k++;
     const periodStart=addMonths(start,k);
-    const periodEnd=addMonths(start,k+1);
-    const daysTotal=Math.max(1,Math.round((periodEnd-periodStart)/86400000));
-    const daysInto=Math.max(0,Math.round((today-periodStart)/86400000));
-    const earned=(k+daysInto/daysTotal)*rent;
+    // Full monthly rent becomes due as soon as a period starts - no daily proration
+    const earned=(k+1)*rent;
     const owedAmount=Math.max(0,earned-paid);
     const fullPaid=rent>0?Math.floor(paid/rent):0;
     const paidThrough=fullPaid>0?iso(new Date(addMonths(start,fullPaid).getTime()-86400000)):null;
     const owedFrom=owedAmount>0.005?iso(addMonths(start,fullPaid)):null;
-    const owedTo=owedAmount>0.005?iso(new Date(periodEnd.getTime()-86400000)):null;
+    const owedTo=owedAmount>0.005?iso(new Date(addMonths(start,k+1).getTime()-86400000)):null;
     const overdue=owedAmount>0.005&&!!owedFrom&&new Date(owedFrom)<periodStart;
     return {paidThrough, owedAmount, owedFrom, owedTo, overdue};
   }
