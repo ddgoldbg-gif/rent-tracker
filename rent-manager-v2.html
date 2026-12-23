@@ -62,12 +62,13 @@ svg{max-width:100%}
 #moreSheet .sheet button{display:block;width:100%;margin-bottom:8px;background:#f0f0f4;color:var(--green)}
 .mcards{display:none}
 .mcard{background:#f7f7fa;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
-.mcard-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px}
-.mcard-tenant{font-size:14px;margin-top:2px}
-.mcard-nums{display:flex;gap:10px;margin-top:10px}
-.mcard-nums>div{flex:1;background:#fff;border-radius:12px;padding:8px 12px}
-.mcard-nums small{display:block;color:var(--muted);font-size:12px}
-.mcard-nums b{font-size:20px}
+.mcard-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px;flex-wrap:wrap}
+.mcard-head b{min-width:0;overflow-wrap:anywhere}
+.mcard-tenant{font-size:14px;margin-top:2px;overflow-wrap:anywhere}
+.mcard-nums{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.mcard-nums>div{flex:1 1 30%;min-width:0;background:#fff;border-radius:12px;padding:8px 10px}
+.mcard-nums small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.mcard-nums b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}
 .mcard-nums b.amount{font-size:24px}
 .mcard-nums b.due{color:var(--red)}
 .mcard-sub{font-size:13px;margin-top:8px;line-height:1.5}
@@ -77,7 +78,7 @@ svg{max-width:100%}
 .mcard .expense-item{background:#fff}
 .phone-link{color:var(--green);font-weight:600;text-decoration:underline}
 .phone-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-.phone-actions a{flex:1;min-width:140px;display:flex;align-items:center;justify-content:center;padding:12px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:600;text-decoration:none;min-height:44px}
+.phone-actions a{flex:1;min-width:120px;display:flex;align-items:center;justify-content:center;padding:12px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:600;text-decoration:none;min-height:44px}
 .mcard-nums b.profit{color:var(--green)}
 @media(max-width:760px){
 h1{font-size:28px}
@@ -114,6 +115,12 @@ header small,.header-actions{display:none}
 header{padding:16px 16px 4px}
 .mtable{display:none}
 .mcards{display:block}
+.mcard{padding:12px}
+.mcard-nums{gap:8px}
+.mcard-nums>div{padding:8px}
+.mcard-nums b{font-size:18px}
+.mcard-nums b.amount{font-size:20px}
+.mcard-sub,.expense-item{overflow-wrap:anywhere}
 }
 </style>
 </head>
