@@ -60,6 +60,18 @@ svg{max-width:100%}
 #moreSheet .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px rgba(0,0,0,.15)}
 #moreSheet .sheet h2{margin:0 0 12px;font-size:18px}
 #moreSheet .sheet button{display:block;width:100%;margin-bottom:8px;background:#f0f0f4;color:var(--green)}
+.mcards{display:none}
+.mcard{background:#f7f7fa;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.mcard-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px}
+.mcard-tenant{font-size:14px;margin-top:2px}
+.mcard-nums{display:flex;gap:10px;margin-top:10px}
+.mcard-nums>div{flex:1;background:#fff;border-radius:12px;padding:8px 12px}
+.mcard-nums small{display:block;color:var(--muted);font-size:12px}
+.mcard-nums b{font-size:20px}
+.mcard-nums b.amount{font-size:24px}
+.mcard-nums b.due{color:var(--red)}
+.mcard-sub{font-size:13px;margin-top:8px;line-height:1.5}
+.mcard>button.quick{width:100%;margin-top:10px;min-height:46px;font-size:16px}
 @media(max-width:760px){
 h1{font-size:28px}
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -91,6 +103,10 @@ td[data-label="Действия"] .actions{width:100%}
 td[data-label="Действия"] .actions button{flex:1;min-height:40px}
 td[data-label="Действия"]>button{width:100%;min-height:42px}
 button.quick{background:var(--green);color:#fff}
+header small,.header-actions{display:none}
+header{padding:16px 16px 4px}
+.mtable{display:none}
+.mcards{display:block}
 }
 </style>
 </head>
@@ -108,8 +124,8 @@ button.quick{background:var(--green);color:#fff}
 <div class="metric"><small>Разходи през месеца</small><strong id="mExpenses">0 €</strong></div>
 </div>
 <div class="panel hidden" id="quickPanel"><h2 id="quickTitle"></h2><div id="quickBody"></div></div>
-<div class="panel"><h2>Текущи задължения (мои имоти)</h2><div id="dueList"></div></div>
-<div class="panel" id="externalPanel"><h2>Външни имоти</h2><div id="externalList"></div></div>
+<div class="panel"><h2>Текущи задължения (мои имоти)</h2><div id="dueList" class="mtable"></div><div id="dueCards" class="mcards"></div></div>
+<div class="panel" id="externalPanel"><h2>Външни имоти</h2><div id="externalList" class="mtable"></div><div id="externalCards" class="mcards"></div></div>
 </section>
 <section id="properties" class="hidden">
 <div class="panel"><h2>Мои имоти</h2><div id="propertyList"></div></div>
@@ -238,7 +254,6 @@ button.quick{background:var(--green);color:#fff}
 <div class="panel"><h2>Дългове по имоти</h2><div id="chartDebts"></div></div>
 </section>
 <div id="syncStatus" class="note" style="margin-bottom:8px"></div>
-<p class="note">Данните са криптирани с парола и синхронизирани в защитена облачна база. Прави „Изтегли резервно копие“ редовно.</p>
 </div>
 <div id="bottomNav">
 <button class="active" data-tab="dashboard"><span class="icon">📊</span>Табло</button>
@@ -255,6 +270,8 @@ button.quick{background:var(--green);color:#fff}
 <button data-tab="transfers">Прехвърляния</button>
 <button data-tab="reports">Справки</button>
 <button data-tab="stats">Статистики</button>
+<button onclick="exportData();closeMoreSheet()">Изтегли резервно копие</button>
+<button onclick="document.getElementById('importFile').click();closeMoreSheet()">Възстанови от копие</button>
 <button class="secondary" onclick="closeMoreSheet()">Отказ</button>
 </div>
 </div>
@@ -525,25 +542,52 @@ function render(){
   document.getElementById('mExpenses').textContent=money(expenses);
   
   // Due list with debt details
+  const dueRows=debtDetails.map(d=>{
+    const status=d.owedAmount<=0.005?'<span class="tag">Платен</span>':(d.overdue?'<span class="tag no">Просрочено</span>':'<span class="tag no">Текущ период</span>');
+    const owedInfo=d.owedFrom?`<span class="muted">${fmtDate(d.owedFrom)} – ${fmtDate(d.owedTo)}</span>`:'—';
+    const action=d.owedAmount>0.005?`<button class="secondary quick" onclick="quickPay('${d.prop.id}')">Платено ✓</button>`:'—';
+    return {d,status,owedInfo,action};
+  });
   document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Платено до','Дължи за','Дължима сума','Статус','Действия'],
-    debtDetails.map(d=>{
-      const status=d.owedAmount<=0.005?'<span class="tag">Платен</span>':(d.overdue?'<span class="tag no">Просрочено</span>':'<span class="tag no">Текущ период</span>');
-      const owedInfo=d.owedFrom?`<span class="muted">${fmtDate(d.owedFrom)} – ${fmtDate(d.owedTo)}</span>`:'—';
-      const action=d.owedAmount>0.005?`<button class="secondary quick" onclick="quickPay('${d.prop.id}')">Платено ✓</button>`:'—';
-      return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtDate(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td><td>${action}</td></tr>`;
-    })
+    dueRows.map(({d,status,owedInfo,action})=>`<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtDate(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td><td>${action}</td></tr>`)
   );
+  document.getElementById('dueCards').innerHTML=dueRows.length?dueRows.map(({d,status,action})=>{
+    const sub=[d.paidThrough?`Платено до ${fmtDate(d.paidThrough)}`:'',d.owedFrom?`Дължи за ${fmtDate(d.owedFrom)} – ${fmtDate(d.owedTo)}`:''].filter(Boolean).join(' · ');
+    return `<div class="mcard">
+      <div class="mcard-head"><b>${esc(d.prop.name)}</b>${status}</div>
+      <div class="mcard-tenant muted">${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</div>
+      <div class="mcard-nums">
+        <div><small>Наем</small><b>${money(d.prop.rent)}</b></div>
+        <div><small>Дължима сума</small><b class="amount${d.owedAmount>0.005?' due':''}">${money(d.owedAmount)}</b></div>
+      </div>
+      ${sub?`<div class="mcard-sub muted">${sub}</div>`:''}
+      ${action==='—'?'':action}
+    </div>`;
+  }).join(''):'<div class="empty">Все още няма записи.</div>';
   
   // External properties summary - collected, transferred and owed by tenant
   const extProps=db.properties.filter(p=>p.external);
   document.getElementById('externalPanel').classList.toggle('hidden',extProps.length===0);
   if(extProps.length){
-    document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя','Действия'],extProps.map(p=>{
+    const extRows=extProps.map(p=>{
       const st=getTransferStatus(p.id);
       const debt=getPropertyDebt(p.id);
-      const actions=[debt.owedAmount>0.005?`<button class="secondary quick" onclick="quickPay('${p.id}')">Платено ✓</button>`:'',st.pending>0.005?`<button class="secondary quick" onclick="quickTransfer('${p.id}')">Предах ✓</button>`:''].filter(Boolean).join('')||'—';
-      return `<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td><td><div class="actions">${actions}</div></td></tr>`;
-    }));
+      const payBtn=debt.owedAmount>0.005?`<button class="secondary quick" onclick="quickPay('${p.id}')">Платено ✓</button>`:'';
+      const transferBtn=st.pending>0.005?`<button class="secondary quick" onclick="quickTransfer('${p.id}')">Предах ✓</button>`:'';
+      const actions=[payBtn,transferBtn].filter(Boolean).join('')||'—';
+      return {p,st,debt,payBtn,transferBtn,actions};
+    });
+    document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя','Действия'],extRows.map(({p,st,debt,actions})=>`<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td><td><div class="actions">${actions}</div></td></tr>`));
+    document.getElementById('externalCards').innerHTML=extRows.map(({p,st,debt,payBtn,transferBtn})=>`<div class="mcard">
+      <div class="mcard-head"><b>${esc(p.name)}</b><span class="tag gold">Външен</span></div>
+      <div class="mcard-tenant muted">${esc(byId(db.tenants,p.tenant)?.name||'—')}</div>
+      <div class="mcard-nums">
+        <div><small>Събрано</small><b>${money(st.collected)}</b></div>
+        <div><small>За предаване</small><b class="amount">${money(st.pending)}</b></div>
+      </div>
+      <div class="mcard-sub muted">Прехвърлено на собственика: ${money(st.transferred)} · Дължимо от наемателя: ${money(debt.owedAmount)}</div>
+      ${payBtn}${transferBtn}
+    </div>`).join('');
   }
   
   fillReportYears();
