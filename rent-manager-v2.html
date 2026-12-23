@@ -105,6 +105,8 @@ else if(savedV1){db=migrate(JSON.parse(savedV1));localStorage.setItem(KEY,JSON.s
 else{db={tenants:[],properties:[],payments:[],deposits:[]};}
 const money=n=>(Number(n)||0).toLocaleString('bg-BG',{style:'currency',currency:'EUR'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate=s=>{if(!s)return '—';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}.${m[2]}.${m[1]}`:s;};
+const fmtMonth=s=>{if(!s)return '—';const m=String(s).match(/^(\d{4})-(\d{2})/);return m?`${m[2]}.${m[1]}`:s;};
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(db));render()};
 const byId=(arr,id)=>arr.find(x=>x.id===id);
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -156,11 +158,11 @@ function render(){
     const months=monthsBetween(p.from,p.to);
     const perMonth=months.length?p.amount/months.length:0;
     const tax=prop?.tax?p.amount*.09:0;
-    return `<tr><td>${esc(prop?.name||'Изтрит имот')}<br><span class="muted">${esc(p.tenantName||byId(db.tenants,prop?.tenant)?.name||'')}</span></td><td>${esc(p.from)} – ${esc(p.to)}<br><span class="muted">${months.join(', ')}</span></td><td>${months.length}</td><td>${money(perMonth)}</td><td>${money(p.amount)}</td><td>${prop?.tax?money(tax):'—'}</td></tr>`;
+    return `<tr><td>${esc(prop?.name||'Изтрит имот')}<br><span class="muted">${esc(p.tenantName||byId(db.tenants,prop?.tenant)?.name||'')}</span></td><td>${fmtDate(p.from)} – ${fmtDate(p.to)}<br><span class="muted">${months.map(fmtMonth).join(', ')}</span></td><td>${months.length}</td><td>${money(perMonth)}</td><td>${money(p.amount)}</td><td>${prop?.tax?money(tax):'—'}</td></tr>`;
   }).sort((a,b)=>0));
   
   // Deposits list
-  document.getElementById('depositList').innerHTML=table(['Имот','Получен на','Сума','Статус',''],db.deposits.map(d=>`<tr><td>${esc(byId(db.properties,d.property)?.name||'Изтрит имот')}</td><td>${esc(d.date)}</td><td>${money(d.amount)}</td><td>${d.returned?'<span class="tag">Върнат</span>':'<span class="tag">Задържан</span>'}</td><td>${d.returned?'':`<button class="secondary" onclick="returnDeposit('${d.id}')">Отбележи върнат</button>`}</td></tr>`));
+  document.getElementById('depositList').innerHTML=table(['Имот','Получен на','Сума','Статус',''],db.deposits.map(d=>`<tr><td>${esc(byId(db.properties,d.property)?.name||'Изтрит имот')}</td><td>${fmtDate(d.date)}</td><td>${money(d.amount)}</td><td>${d.returned?'<span class="tag">Върнат</span>':'<span class="tag">Задържан</span>'}</td><td>${d.returned?'':`<button class="secondary" onclick="returnDeposit('${d.id}')">Отбележи върнат</button>`}</td></tr>`));
   
   // Dashboard metrics
   let now=new Date(), ym=now.toISOString().slice(0,7);
@@ -238,13 +240,13 @@ function render(){
   document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Платено до','Дължи за','Дължима сума','Статус'],
     debtDetails.map(d=>{
       const status=d.owedMonths.length===0?'<span class="tag">Платен</span>':'<span class="tag no">Дължи '+d.owedMonths.length+' мес.'+'</span>';
-      const owedInfo=d.owedMonths.length?`<span class="muted">${d.owedMonths.join(', ')}</span>`:'—';
-      return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough||'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td></tr>`;
+      const owedInfo=d.owedMonths.length?`<span class="muted">${d.owedMonths.map(fmtMonth).join(', ')}</span>`:'—';
+      return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtMonth(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td></tr>`;
     })
   );
   
   // Recent payments
-  document.getElementById('recent').innerHTML=table(['Период','Имот','Сума'],db.payments.slice().sort((a,b)=>b.from.localeCompare(a.from)).slice(0,5).map(p=>`<tr><td>${esc(p.from)} – ${esc(p.to)}</td><td>${esc(byId(db.properties,p.property)?.name||'—')}</td><td>${money(p.amount)}</td></tr>`));
+  document.getElementById('recent').innerHTML=table(['Период','Имот','Сума'],db.payments.slice().sort((a,b)=>b.from.localeCompare(a.from)).slice(0,5).map(p=>`<tr><td>${fmtDate(p.from)} – ${fmtDate(p.to)}</td><td>${esc(byId(db.properties,p.property)?.name||'—')}</td><td>${money(p.amount)}</td></tr>`));
   
   report();
 }
@@ -346,7 +348,7 @@ document.getElementById('paymentForm').addEventListener('input',e=>{
     const months=monthsBetween(from,to);
     if(months.length){
       const perMonth=Number(amount)/months.length;
-      preview.innerHTML=`📅 Периодът покрива <b>${months.length} месеца</b>: ${months.join(', ')}<br>💶 Сумата на месец: <b>${money(perMonth)}</b>`;
+      preview.innerHTML=`📅 Периодът покрива <b>${months.length} месеца</b>: ${months.map(fmtMonth).join(', ')}<br>💶 Сумата на месец: <b>${money(perMonth)}</b>`;
     } else {
       preview.textContent='Невалиден период';
     }
