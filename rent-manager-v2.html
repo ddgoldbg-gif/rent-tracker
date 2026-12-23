@@ -157,7 +157,8 @@ header{padding:16px 16px 4px}
 <div class="field"><label>Данък 9%</label><label><input name="tax" type="checkbox"> Начислява се данък</label></div>
 <div class="field"><label>Собственост</label><label><input name="external" type="checkbox"> Външен имот (собственикът е друго лице)</label></div>
 <button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelPropertyEdit()">Отказ</button>
-</form></div>
+</form>
+<div id="editPropertyExpenses" style="margin-top:16px"></div></div>
 <div class="panel hidden" id="expensePanel"><h2 id="expensePanelTitle">Добави разход</h2>
 <form id="expenseForm" class="row">
 <input type="hidden" name="id"><input type="hidden" name="property">
@@ -356,6 +357,7 @@ const save=async()=>{
   }catch(e){console.error(e);}
   if(envelope){supaPush(envelope).catch(()=>{});}
   render();
+  if(editPropertyId)renderEditPropertyExpenses();
 };
 const byId=(arr,id)=>arr.find(x=>x.id===id);
 const telHref=ph=>'tel:'+String(ph).replace(/[^+\d]/g,'');
@@ -524,6 +526,7 @@ function render(){
     const expenses=p.expenses||[];
     const totalExpenses=expenses.reduce((s,e)=>s+Number(e.amount||0),0);
     const expenseList=expenses.length?expenses.map(e=>`<div class="expense-item"><span>${esc(e.description)}: <b>${money(e.amount)}</b> <span class="muted">${fmtDate(e.date)}</span></span><span class="actions"><button class="secondary" onclick="editExpense('${p.id}','${e.id}')">Редактирай</button><button class="danger" onclick="delExpense('${p.id}','${e.id}')">Изтрий</button></span></div>`).join(''):'<span class="muted">Няма разходи</span>';
+    const expenseText=expenses.length?expenses.map(e=>`<div class="expense-item"><span>${esc(e.description)}: <b>${money(e.amount)}</b> <span class="muted">${fmtDate(e.date)}</span></span></div>`).join(''):'';
     let transferNote='';
     if(p.external){
       const st=getTransferStatus(p.id);
@@ -539,9 +542,8 @@ function render(){
       title:esc(p.name),
       tag:p.external?'<span class="tag gold">Външен</span>':(p.tax?'<span class="tag gold">9%</span>':''),
       onclick:`openPropertyDetails('${p.id}')`,
-      subtitle:esc(tenantName),
       nums:[{label:'Наем',value:money(p.rent)},{label:'Разходи',value:money(totalExpenses)}],
-      sub:[transferNote,p.tax?'Данък 9% включен':'',expenses.length?expenseList:''].filter(Boolean).join('<br>'),
+      sub:[transferNote,expenseText].filter(Boolean).join('<br>'),
       actions:`<div class="actions mcard-actions">${actionBtns}</div>`
     });
     return {tableRow,card};
@@ -704,8 +706,19 @@ function render(){
   renderContracts();
 }
 
+let editPropertyId=null;
+function renderEditPropertyExpenses(){
+  const p=byId(db.properties,editPropertyId);
+  const c=document.getElementById('editPropertyExpenses');
+  if(!p||!c)return;
+  const expenses=p.expenses||[];
+  c.innerHTML=`<h2 style="font-size:16px;margin:0 0 8px">Разходи по имота</h2>`+
+    (expenses.length?expenses.map(e=>`<div class="expense-item"><span>${esc(e.description)}: <b>${money(e.amount)}</b> <span class="muted">${fmtDate(e.date)}</span></span><span class="actions"><button type="button" class="secondary" onclick="editExpense('${p.id}','${e.id}')">Редактирай</button><button type="button" class="danger" onclick="delExpense('${p.id}','${e.id}')">Изтрий</button></span></div>`).join(''):'<p class="note">Няма разходи.</p>')+
+    `<div style="margin-top:8px"><button type="button" class="secondary" onclick="openExpenseForm('${p.id}')">+ Добави разход</button></div>`;
+}
 function editProperty(key){
   const p=byId(db.properties,key); if(!p)return;
+  editPropertyId=key;
   const panel=document.getElementById('editPropertyPanel');
   const form=document.getElementById('editPropertyForm');
   const tenantSelect=document.getElementById('editPropertyTenant');
@@ -718,10 +731,11 @@ function editProperty(key){
   form.elements.tax.checked=!!p.tax;
   form.elements.external.checked=!!p.external;
   panel.classList.remove('hidden');
+  renderEditPropertyExpenses();
   panel.scrollIntoView({behavior:'smooth',block:'center'});
 }
 
-function cancelPropertyEdit(){document.getElementById('editPropertyPanel').classList.add('hidden');document.getElementById('editPropertyForm').reset()}
+function cancelPropertyEdit(){editPropertyId=null;document.getElementById('editPropertyPanel').classList.add('hidden');document.getElementById('editPropertyForm').reset()}
 
 document.getElementById('editPropertyForm').addEventListener('submit',e=>{
   e.preventDefault();
@@ -1348,7 +1362,7 @@ function openPropertyDetails(id){
     tag:p.external?'<span class="tag gold">Външен</span>':(p.tax?'<span class="tag gold">9%</span>':''),
     subtitle:`Наемател: ${esc(byId(db.tenants,p.tenant)?.name||'—')} · Наем: ${money(p.rent)}`,
     nums:[{label:'Приходи',value:money(collected)},{label:'Разходи',value:money(expenses)},{label:'Печалба',value:money(profit),class:profit<0?'due':'profit'}],
-    sub:[st?`Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}`:'',st?`Нето за теб: ${money(st.collected-st.transferred-expenses)}`:'',p.tax?'Данък 9% включен':'',debt.owedAmount>0.005?`Дължимо от наемателя: ${money(debt.owedAmount)}`:'',expenseList].filter(Boolean).join('<br>')
+    sub:[st?`Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}`:'',st?`Нето за теб: ${money(st.collected-st.transferred-expenses)}`:'',debt.owedAmount>0.005?`Дължимо от наемателя: ${money(debt.owedAmount)}`:'',expenseList].filter(Boolean).join('<br>')
   });
   const panel=document.getElementById('propertyDetailsPanel');
   panel.classList.remove('hidden');
