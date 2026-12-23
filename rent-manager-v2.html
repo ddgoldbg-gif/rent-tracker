@@ -162,13 +162,9 @@ header{padding:16px 16px 4px}
 <button>Добави имот</button></form></div>
 </section>
 <section id="tenants" class="hidden">
-<div class="panel"><h2>Добави наемател</h2><form id="tenantForm" class="row">
-<div class="field"><label>Име и фамилия</label><input name="name" required></div>
-<div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
-<div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
-<div class="field"><label>Коментар</label><textarea name="comment" rows="2" placeholder="Бележки за наемателя"></textarea></div>
-<button>Добави наемател</button></form></div>
-<div class="panel"><h2>Наематели</h2><div id="tenantList" class="mtable"></div><div id="tenantCards" class="mcards"></div></div>
+
+<div class="panel"><h2>Наематели на моите имоти</h2><div id="tenantList" class="mtable"></div><div id="tenantCards" class="mcards"></div></div>
+<div class="panel hidden" id="externalTenantsPanel"><h2>Наематели на външни имоти</h2><div id="tenantListExternal" class="mtable"></div><div id="tenantCardsExternal" class="mcards"></div></div>
 <div class="panel hidden" id="editTenantPanel"><h2>Редактирай наемател</h2>
 <form id="editTenantForm" class="row">
 <input type="hidden" name="id">
@@ -186,6 +182,12 @@ header{padding:16px 16px 4px}
 <p class="note">Снимката се компресира и се пази на това устройство. Включена е в резервното копие.</p>
 <div id="contractsList" style="margin-top:12px"></div>
 </div>
+<div class="panel"><h2>Добави наемател</h2><form id="tenantForm" class="row">
+<div class="field"><label>Име и фамилия</label><input name="name" required></div>
+<div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
+<div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
+<div class="field"><label>Коментар</label><textarea name="comment" rows="2" placeholder="Бележки за наемателя"></textarea></div>
+<button>Добави наемател</button></form></div>
 </section>
 <section id="payments" class="hidden">
 <div class="panel"><h2>Запиши плащане</h2><form id="paymentForm" class="row">
@@ -474,7 +476,7 @@ function render(){
   normalizeDeposits();
   fillSelects();
   
-  // Tenants list with multiple phones
+  // Tenants list with multiple phones, grouped by property ownership, sorted alphabetically
   const tenantRows=db.tenants.map(t=>{
     const phones=(t.phones||[]).filter(Boolean).join(', ')||'—';
     const actionBtns=`<button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
@@ -485,10 +487,17 @@ function render(){
       sub:t.comment?esc(t.comment):'',
       actions:`<div class="actions mcard-actions">${actionBtns}</div>`
     });
-    return {tableRow,card};
+    return {t,tableRow,card};
   });
-  document.getElementById('tenantList').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],tenantRows.map(r=>r.tableRow));
-  document.getElementById('tenantCards').innerHTML=tenantRows.length?tenantRows.map(r=>r.card).join(''):'<div class="empty">Все още няма записи.</div>';
+  const isExternalTenant=t=>db.properties.some(p=>p.external&&p.tenant===t.id)&&!db.properties.some(p=>!p.external&&p.tenant===t.id);
+  const byTenantName=(a,b)=>a.t.name.localeCompare(b.t.name,'bg',{sensitivity:'base'});
+  const ownTenantRows=tenantRows.filter(r=>!isExternalTenant(r.t)).sort(byTenantName);
+  const extTenantRows=tenantRows.filter(r=>isExternalTenant(r.t)).sort(byTenantName);
+  document.getElementById('tenantList').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],ownTenantRows.map(r=>r.tableRow));
+  document.getElementById('tenantCards').innerHTML=ownTenantRows.length?ownTenantRows.map(r=>r.card).join(''):'<div class="empty">Все още няма записи.</div>';
+  document.getElementById('externalTenantsPanel').classList.toggle('hidden',extTenantRows.length===0);
+  document.getElementById('tenantListExternal').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],extTenantRows.map(r=>r.tableRow));
+  document.getElementById('tenantCardsExternal').innerHTML=extTenantRows.map(r=>r.card).join('');
   
   // Properties lists: own and external separated
   const propertyHeaders=['Имот','Наем','Наемател','Разходи','Данък','Действия'];
