@@ -11,7 +11,7 @@ header{background:var(--green);color:white;padding:22px max(18px,calc((100% - 11
 h1{font-size:23px;margin:0}header small{opacity:.8}.wrap{max-width:1180px;margin:24px auto;padding:0 16px}
 nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}button,.btn{border:0;border-radius:9px;padding:10px 14px;background:var(--green);color:white;cursor:pointer;font-weight:600}nav button{background:white;color:var(--green);border:1px solid var(--line)}nav button.active{background:var(--green);color:white}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.metric,.panel{background:white;border:1px solid var(--line);border-radius:13px;padding:16px}.metric small{color:var(--muted)}.metric strong{display:block;font-size:25px;margin-top:6px}.panel{margin-top:14px}.panel h2{font-size:18px;margin:0 0 14px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:160px}label{font-size:13px;color:var(--muted)}input,select{width:100%;padding:10px;border:1px solid #cfd7d1;border-radius:8px;font:inherit;background:white}input[type=checkbox]{width:auto}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:160px}label{font-size:13px;color:var(--muted)}input,select,textarea{width:100%;padding:10px;border:1px solid #cfd7d1;border-radius:8px;font:inherit;background:white}input[type=checkbox]{width:auto}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--muted)}.muted{color:var(--muted)}.tag{display:inline-block;padding:4px 8px;border-radius:20px;background:#e7f2ec;color:var(--green);font-size:12px}.tag.no{background:#fae9e6;color:var(--red)}.actions{display:flex;gap:6px}.danger{background:#a33b32}.secondary{background:#eef2ee;color:var(--green)}.hidden{display:none}.note{font-size:13px;color:var(--muted);line-height:1.5}.empty{padding:22px;text-align:center;color:var(--muted)}
 .expense-item{display:flex;gap:8px;align-items:center;margin-top:6px;padding:8px;background:#f9faf8;border-radius:6px;font-size:13px}
 .expense-item input{flex:1;padding:6px;font-size:13px}
@@ -59,8 +59,19 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px
 <div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
 <div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
 <div class="field"><label>Телефон 3 (по желание)</label><input name="phone3" type="tel"></div>
+<div class="field"><label>Коментар</label><textarea name="comment" rows="2" placeholder="Бележки за наемателя"></textarea></div>
 <button>Добави наемател</button></form></div>
 <div class="panel"><h2>Наематели</h2><div id="tenantList"></div></div>
+<div class="panel hidden" id="editTenantPanel"><h2>Редактирай наемател</h2>
+<form id="editTenantForm" class="row">
+<input type="hidden" name="id">
+<div class="field"><label>Име и фамилия</label><input name="name" required></div>
+<div class="field"><label>Телефон 1</label><input name="phone1" type="tel"></div>
+<div class="field"><label>Телефон 2 (по желание)</label><input name="phone2" type="tel"></div>
+<div class="field"><label>Телефон 3 (по желание)</label><input name="phone3" type="tel"></div>
+<div class="field"><label>Коментар</label><textarea name="comment" rows="2"></textarea></div>
+<button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelTenantEdit()">Отказ</button>
+</form></div>
 </section>
 <section id="payments" class="hidden">
 <div class="panel"><h2>Запиши плащане</h2><form id="paymentForm" class="row">
@@ -139,9 +150,9 @@ function render(){
   fillSelects();
   
   // Tenants list with multiple phones
-  document.getElementById('tenantList').innerHTML=table(['Наемател','Телефони',''],db.tenants.map(t=>{
+  document.getElementById('tenantList').innerHTML=table(['Наемател','Телефони','Коментар','Действия'],db.tenants.map(t=>{
     const phones=(t.phones||[]).filter(Boolean).join(', ')||'—';
-    return `<tr><td>${esc(t.name)}</td><td>${esc(phones)}</td><td><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button></td></tr>`;
+    return `<tr><td>${esc(t.name)}</td><td>${esc(phones)}</td><td>${esc(t.comment||'—')}</td><td><div class="actions"><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button></div></td></tr>`;
   }));
   
   // Properties list with expenses
@@ -299,8 +310,33 @@ document.getElementById('tenantForm').addEventListener('submit',e=>{
   e.preventDefault();
   let f=new FormData(e.target);
   const phones=[f.get('phone1'),f.get('phone2'),f.get('phone3')].filter(Boolean);
-  db.tenants.push({id:id(),name:f.get('name'),phones:phones});
+  db.tenants.push({id:id(),name:f.get('name'),phones:phones,comment:f.get('comment')});
   e.target.reset();save();
+});
+
+function editTenant(key){
+  const t=byId(db.tenants,key); if(!t)return;
+  const panel=document.getElementById('editTenantPanel');
+  const form=document.getElementById('editTenantForm');
+  const phones=t.phones||[];
+  form.elements.id.value=t.id;
+  form.elements.name.value=t.name;
+  form.elements.phone1.value=phones[0]||'';
+  form.elements.phone2.value=phones[1]||'';
+  form.elements.phone3.value=phones[2]||'';
+  form.elements.comment.value=t.comment||'';
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelTenantEdit(){document.getElementById('editTenantPanel').classList.add('hidden');document.getElementById('editTenantForm').reset()}
+document.getElementById('editTenantForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=new FormData(e.target), t=byId(db.tenants,f.get('id'));
+  if(!t)return;
+  t.name=f.get('name');
+  t.phones=[f.get('phone1'),f.get('phone2'),f.get('phone3')].filter(Boolean);
+  t.comment=f.get('comment');
+  cancelTenantEdit(); save();
 });
 
 document.getElementById('propertyForm').addEventListener('submit',e=>{
