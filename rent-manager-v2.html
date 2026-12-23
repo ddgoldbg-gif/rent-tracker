@@ -1218,6 +1218,10 @@ async function supaPush(envelope){
   }
 }
 
+function isDbEmpty(d){
+  return !d||['tenants','properties','payments','deposits','transfers'].every(k=>!Array.isArray(d[k])||d[k].length===0);
+}
+
 async function boot(){
   if(!(crypto&&crypto.subtle)){
     const raw=localStorage.getItem(KEY);
@@ -1247,7 +1251,22 @@ async function boot(){
       try{
         const key=await deriveKey(password,b64ToBuf(cloud.salt));
         const plain=await decryptText(cloud,key);
-        db=JSON.parse(plain);
+        const cloudDb=JSON.parse(plain);
+        // Safety: never let an empty cloud copy overwrite non-empty local data
+        const localRaw=localStorage.getItem(KEY);
+        let localParsed=null;
+        try{localParsed=localRaw?JSON.parse(localRaw):null;}catch(e){}
+        let localDb=null;
+        if(localParsed&&localParsed.v===1&&localParsed.salt&&localParsed.data){
+          try{localDb=JSON.parse(await decryptText(localParsed,key));}catch(e){localDb=null;}
+        }else if(localParsed&&Array.isArray(localParsed.tenants)){
+          localDb=localParsed;
+        }
+        if(isDbEmpty(cloudDb)&&localDb&&!isDbEmpty(localDb)){
+          db=localDb;
+        }else{
+          db=cloudDb;
+        }
         cryptoKey=key;saltB64=cloud.salt;
         if(remember)localStorage.setItem(REMEMBER_KEY,password);else localStorage.removeItem(REMEMBER_KEY);
         unlocked=true;
