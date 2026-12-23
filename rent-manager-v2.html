@@ -72,12 +72,13 @@ form.row>button{width:100%}
 </nav>
 <section id="dashboard">
 <div class="grid">
-<div class="metric"><small>Месечни наеми</small><strong id="mRent">0,00 €</strong></div>
-<div class="metric"><small>Събрани през месеца</small><strong id="mPaid">0,00 €</strong></div>
-<div class="metric"><small>Оставащи за събиране</small><strong id="mDue">0,00 €</strong></div>
-<div class="metric"><small>Разходи през месеца</small><strong id="mExpenses">0,00 €</strong></div>
+<div class="metric"><small>Месечни наеми (мои имоти)</small><strong id="mRent">0 €</strong></div>
+<div class="metric"><small>Събрани този месец (мои)</small><strong id="mPaid">0 €</strong></div>
+<div class="metric"><small>Оставащи за събиране (мои)</small><strong id="mDue">0 €</strong></div>
+<div class="metric"><small>Разходи през месеца</small><strong id="mExpenses">0 €</strong></div>
 </div>
-<div class="panel"><h2>Текущи задължения</h2><div id="dueList"></div></div>
+<div class="panel" id="externalPanel"><h2>Външни имоти</h2><div id="externalList"></div></div>
+<div class="panel"><h2>Текущи задължения (мои имоти)</h2><div id="dueList"></div></div>
 <div class="panel"><h2>Последни плащания</h2><div id="recent"></div></div>
 </section>
 <section id="properties" class="hidden">
@@ -237,19 +238,14 @@ function periodMonths(from,to){
   const days=Math.round((new Date(to)-new Date(from))/86400000)+1;
   return Math.max(1,Math.round(days/30.44));
 }
-function allocateByDays(from,to,amount){
+function allocateByPeriods(from,to,amount){
   const map=new Map();
   if(!from||!to||!amount)return map;
-  const start=new Date(from), end=new Date(to);
-  const totalDays=Math.round((end-start)/86400000)+1;
-  let cur=new Date(start);
-  while(cur<=end){
-    const key=iso(cur).slice(0,7);
-    const monthEnd=new Date(cur.getFullYear(),cur.getMonth()+1,0);
-    const segEnd=monthEnd<end?monthEnd:end;
-    const days=Math.round((segEnd-cur)/86400000)+1;
-    map.set(key,(map.get(key)||0)+amount*days/totalDays);
-    cur=new Date(segEnd.getTime()+86400000);
+  const cnt=periodMonths(from,to);
+  const per=amount/cnt;
+  for(let i=0;i<cnt;i++){
+    const key=iso(addMonths(new Date(from),i)).slice(0,7);
+    map.set(key,(map.get(key)||0)+per);
   }
   return map;
 }
@@ -313,17 +309,19 @@ function render(){
     return `<tr><td>${esc(byId(db.properties,t.property)?.name||'Изтрит имот')}</td><td>${fmtDate(t.from)} – ${fmtDate(t.to)}</td><td>${cnt}</td><td>${money(t.amount)}</td><td><div class="actions"><button class="secondary" onclick="editTransfer('${t.id}')">Редактирай</button><button class="danger" onclick="del('transfers','${t.id}')">Изтрий</button></div></td></tr>`;
   }));
   
-  // Dashboard metrics
+  // Dashboard metrics - own properties only
   let now=new Date(), ym=now.toISOString().slice(0,7);
-  let rent=db.properties.reduce((s,p)=>s+Number(p.rent),0);
+  const ownProps=db.properties.filter(p=>!p.external);
+  let rent=ownProps.reduce((s,p)=>s+Number(p.rent),0);
   
-  // Calculate paid this month, prorated by days across calendar months
+  // Collected this month, allocated by monthly periods, own properties only
   let paid=0, tax=0;
   db.payments.forEach(p=>{
-    const per=allocateByDays(p.from,p.to,Number(p.amount)||0).get(ym)||0;
-    paid+=per;
     const prop=byId(db.properties,p.property);
-    if(prop?.tax) tax+=per*.09;
+    if(!prop||prop.external)return;
+    const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(ym)||0;
+    paid+=per;
+    if(prop.tax) tax+=per*.09;
   });
   
   // Calculate expenses this month
@@ -362,7 +360,7 @@ function render(){
   // Calculate total debt across all properties
   let totalDebt=0;
   const debtDetails=[];
-  db.properties.forEach(p=>{
+  ownProps.forEach(p=>{
     const debt=getPropertyDebt(p.id);
     totalDebt+=debt.owedAmount;
     debtDetails.push({prop:p, ...debt});
@@ -381,6 +379,17 @@ function render(){
       return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtDate(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td></tr>`;
     })
   );
+  
+  // External properties summary - collected, transferred and owed by tenant
+  const extProps=db.properties.filter(p=>p.external);
+  document.getElementById('externalPanel').classList.toggle('hidden',extProps.length===0);
+  if(extProps.length){
+    document.getElementById('externalList').innerHTML=table(['Имот','Наемател','Събрано','Прехвърлено','За предаване','Дължимо от наемателя'],extProps.map(p=>{
+      const st=getTransferStatus(p.id);
+      const debt=getPropertyDebt(p.id);
+      return `<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(st.collected)}</td><td>${money(st.transferred)}</td><td><b>${money(st.pending)}</b></td><td>${money(debt.owedAmount)}</td></tr>`;
+    }));
+  }
   
   // Recent payments
   document.getElementById('recent').innerHTML=table(['Период','Имот','Сума'],db.payments.slice().sort((a,b)=>b.from.localeCompare(a.from)).slice(0,5).map(p=>`<tr><td>${fmtDate(p.from)} – ${fmtDate(p.to)}</td><td>${esc(byId(db.properties,p.property)?.name||'—')}</td><td>${money(p.amount)}</td></tr>`));
@@ -644,7 +653,7 @@ function report(){
   if(!v)return;
   let sum=0,tax=0,count=0;
   db.payments.forEach(p=>{
-    const per=allocateByDays(p.from,p.to,Number(p.amount)||0).get(v)||0;
+    const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(v)||0;
     if(per>0){
       count++;
       sum+=per;
@@ -675,7 +684,7 @@ function yearReport(){
     const key=`${y}-${String(m).padStart(2,'0')}`;
     let sum=0,tax=0;
     db.payments.forEach(p=>{
-      const per=allocateByDays(p.from,p.to,Number(p.amount)||0).get(key)||0;
+      const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(key)||0;
       if(per>0){
         sum+=per;
         const prop=byId(db.properties,p.property);
