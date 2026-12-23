@@ -82,6 +82,8 @@ svg{max-width:100%}
 .mcard .expense-item{background:#fff}
 .phone-link{color:var(--green);font-weight:600;text-decoration:underline}
 .mcard-nums b.profit{color:var(--green)}
+.tenant-detail-block{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.tenant-detail-block>b{font-size:15px}
 @media(max-width:760px){
 h1{font-size:28px}
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -337,6 +339,7 @@ function migrate(oldDb){
 }
 let db={tenants:[],properties:[],payments:[],deposits:[],transfers:[]};
 let cryptoKey=null;
+let expandedTenantId=null;
 let saltB64=null;
 const REMEMBER_KEY='rent_manager_bg_remember';
 const SUPA_URL='https://jiypdkudeqpedtrleixx.supabase.co/rest/v1/';
@@ -465,6 +468,7 @@ function mcard(o){
     ${o.subtitle?`<div class="mcard-tenant muted">${o.subtitle}</div>`:''}
     ${nums?`<div class="mcard-nums${(o.nums||[]).length>=3?' cols3':''}">${nums}</div>`:''}
     ${o.sub?`<div class="mcard-sub muted">${o.sub}</div>`:''}
+    ${o.extra||''}
     ${o.actions||''}
   </div>`;
 }
@@ -499,14 +503,17 @@ function render(){
   const tenantRows=db.tenants.map(t=>{
     const phoneList=(t.phones||[]).filter(Boolean);
     const phonesHtml=phoneList.length?phoneLinks(phoneList):'—';
-    const actionBtns=`<button class="secondary" onclick="openTenantDetails('${t.id}')">Детайли</button><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
-    const tableRow=`<tr><td>${esc(t.name)}</td><td>${phonesHtml}</td><td>${esc(t.comment||'—')}</td><td><div class="actions">${actionBtns}</div></td></tr>`;
+    const tableActionBtns=`<button class="secondary" onclick="openTenantDetails('${t.id}')">Детайли</button><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
+    const tableRow=`<tr><td>${esc(t.name)}</td><td>${phonesHtml}</td><td>${esc(t.comment||'—')}</td><td><div class="actions">${tableActionBtns}</div></td></tr>`;
+    const expanded=expandedTenantId===t.id;
+    const cardActionBtns=`<button class="secondary" onclick="toggleTenantDetails('${t.id}')">${expanded?'Затвори':'Детайли'}</button><button class="secondary" onclick="editTenant('${t.id}')">Редактирай</button><button class="secondary" onclick="openContracts('${t.id}')">Договори</button><button class="danger" onclick="del('tenants','${t.id}')">Изтрий</button>`;
     const card=mcard({
       title:esc(t.name),
       subtitle:phoneList.length?phoneLinks(phoneList):'',
       sub:t.comment?esc(t.comment):'',
-      onclick:`openTenantDetails('${t.id}')`,
-      actions:`<div class="actions mcard-actions">${actionBtns}</div>`
+      onclick:`toggleTenantDetails('${t.id}')`,
+      extra:expanded?tenantDetailsInline(t):'',
+      actions:`<div class="actions mcard-actions">${cardActionBtns}</div>`
     });
     return {t,tableRow,card};
   });
@@ -1314,27 +1321,41 @@ function compressImage(file){
     reader.readAsDataURL(file);
   });
 }
-function closeTenantDetails(){document.getElementById('tenantDetailsPanel').classList.add('hidden')}
-function openTenantDetails(id){
-  const t=byId(db.tenants,id); if(!t)return;
-  const props=db.properties.filter(p=>p.tenant===id);
+function tenantDetailsData(t){
+  const props=db.properties.filter(p=>p.tenant===t.id);
   let totalCollected=0,totalExpenses=0;
-  const cards=props.map(p=>{
-    const collected=db.payments.filter(x=>x.property===p.id&&(x.tenantId===id||x.tenantName===t.name)).reduce((s,x)=>s+Number(x.amount||0),0);
+  const items=props.map(p=>{
+    const collected=db.payments.filter(x=>x.property===p.id&&(x.tenantId===t.id||x.tenantName===t.name)).reduce((s,x)=>s+Number(x.amount||0),0);
     const from=p.startDate||'';
     const expenses=(p.expenses||[]).filter(e=>!from||!e.date||e.date>=from).reduce((s,e)=>s+Number(e.amount||0),0);
     totalCollected+=collected; totalExpenses+=expenses;
-    const profit=collected-expenses;
-    const st=p.external?getTransferStatus(p.id):null;
-    return mcard({
-      title:esc(p.name),
-      tag:p.external?'<span class="tag gold">Външен</span>':'',
-      subtitle:`Наем ${money(p.rent)}${from?` · От ${fmtDate(from)}`:''}`,
-      nums:[{label:'Събрано',value:money(collected)},{label:'Разходи',value:money(expenses)},{label:'Печалба',value:money(profit),class:profit<0?'due':'profit'}],
-      sub:st?`Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}`:''
-    });
+    return {p,collected,expenses,profit:collected-expenses,from,st:p.external?getTransferStatus(p.id):null};
   });
-  const totalProfit=totalCollected-totalExpenses;
+  return {items,totalCollected,totalExpenses,totalProfit:totalCollected-totalExpenses};
+}
+function tenantDetailsInline(t){
+  const {items,totalCollected,totalExpenses,totalProfit}=tenantDetailsData(t);
+  if(!items.length)return '<p class="note">Няма свързан имот с този наемател.</p>';
+  const nums=(a,b,c)=>`<div class="mcard-nums cols3"><div><small>Събрано</small><b>${money(a)}</b></div><div><small>Разходи</small><b>${money(b)}</b></div><div><small>Печалба</small><b class="${c<0?'due':'profit'}">${money(c)}</b></div></div>`;
+  const blocks=items.map(({p,collected,expenses,profit,from,st})=>`<div class="tenant-detail-block"><b>${esc(p.name)}</b>${p.external?' <span class="tag gold">Външен</span>':''}<div class="muted" style="font-size:13px">Наем ${money(p.rent)}${from?` · От ${fmtDate(from)}`:''}</div>${nums(collected,expenses,profit)}${st?`<div class="mcard-sub muted">Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}</div>`:''}</div>`).join('');
+  const summary=items.length>1?`<div class="tenant-detail-block"><b>Общо от този наемател</b>${nums(totalCollected,totalExpenses,totalProfit)}</div>`:'';
+  return blocks+summary;
+}
+function toggleTenantDetails(id){
+  expandedTenantId=expandedTenantId===id?null:id;
+  render();
+}
+function closeTenantDetails(){document.getElementById('tenantDetailsPanel').classList.add('hidden')}
+function openTenantDetails(id){
+  const t=byId(db.tenants,id); if(!t)return;
+  const {items,totalCollected,totalExpenses,totalProfit}=tenantDetailsData(t);
+  const cards=items.map(({p,collected,expenses,profit,from,st})=>mcard({
+    title:esc(p.name),
+    tag:p.external?'<span class="tag gold">Външен</span>':'',
+    subtitle:`Наем ${money(p.rent)}${from?` · От ${fmtDate(from)}`:''}`,
+    nums:[{label:'Събрано',value:money(collected)},{label:'Разходи',value:money(expenses)},{label:'Печалба',value:money(profit),class:profit<0?'due':'profit'}],
+    sub:st?`Прехвърлено на собственика: ${money(st.transferred)} · За предаване: ${money(st.pending)}`:''
+  }));
   const summary=mcard({
     title:'Общо от този наемател',
     nums:[{label:'Събрано',value:money(totalCollected)},{label:'Разходи',value:money(totalExpenses)},{label:'Печалба',value:money(totalProfit),class:totalProfit<0?'due':'profit'}]
@@ -1342,7 +1363,7 @@ function openTenantDetails(id){
   const phoneList=(t.phones||[]).filter(Boolean);
   const phoneHtml=phoneList.length?`<p class="note">📞 ${phoneLinks(phoneList)}</p>`:'';
   document.getElementById('tenantDetailsTitle').textContent=t.name;
-  document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(props.length?cards.join('')+(props.length>1?summary:''):'<p class="note">Няма свързан имот с този наемател.</p>');
+  document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(items.length?cards.join('')+(items.length>1?summary:''):'<p class="note">Няма свързан имот с този наемател.</p>');
   const panel=document.getElementById('tenantDetailsPanel');
   panel.classList.remove('hidden');
   panel.scrollIntoView({behavior:'smooth',block:'start'});
