@@ -70,6 +70,10 @@ svg{max-width:100%}
 .mcard-nums small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .mcard-nums b{font-size:20px;line-height:1.25;overflow-wrap:anywhere}
 .mcard-nums b.amount{font-size:24px}
+.mcard-nums.cols3{gap:6px}
+.mcard-nums.cols3>div{padding:8px 6px}
+.mcard-nums.cols3 b{font-size:16px}
+.mcard-nums.cols3 b.amount{font-size:18px}
 .mcard-nums b.due{color:var(--red)}
 .mcard-sub{font-size:13px;margin-top:8px;line-height:1.5}
 .mcard>button.quick{width:100%;margin-top:10px;min-height:46px;font-size:16px}
@@ -338,7 +342,7 @@ let saltB64=null;
 const REMEMBER_KEY='rent_manager_bg_remember';
 const SUPA_URL='https://jiypdkudeqpedtrleixx.supabase.co/rest/v1/';
 const SUPA_KEY='sb_publishable_xXUNTXWyrqaEcRxbm2B4gA_AkrRr2bj';
-const money=n=>(Number(n)||0).toLocaleString('bg-BG',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const money=n=>(Number(n)||0).toLocaleString('bg-BG',{style:'currency',currency:'EUR',maximumFractionDigits:0}).replace(/ /g,'\u00A0');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate=s=>{if(!s)return '—';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}.${m[2]}.${m[1]}`:s;};
 const save=async()=>{
@@ -460,7 +464,7 @@ function mcard(o){
   return `<div class="mcard">
     <div class="mcard-head"${o.onclick?` onclick="${o.onclick}" style="cursor:pointer"`:''}><b>${o.title}</b>${o.tag||''}</div>
     ${o.subtitle?`<div class="mcard-tenant muted">${o.subtitle}</div>`:''}
-    ${nums?`<div class="mcard-nums">${nums}</div>`:''}
+    ${nums?`<div class="mcard-nums${(o.nums||[]).length>=3?' cols3':''}">${nums}</div>`:''}
     ${o.sub?`<div class="mcard-sub muted">${o.sub}</div>`:''}
     ${o.actions||''}
   </div>`;
