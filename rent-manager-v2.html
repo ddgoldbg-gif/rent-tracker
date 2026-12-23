@@ -203,6 +203,7 @@ form.row>button{width:100%}
 <div class="panel"><h2>Нетен приход по месеци</h2><div id="chartNet"></div></div>
 <div class="panel"><h2>Дългове по имоти</h2><div id="chartDebts"></div></div>
 </section>
+<div id="syncStatus" class="note" style="margin-bottom:8px"></div>
 <p class="note">Версия 2. Данните се пазят локално в този браузър и на това устройство. Използвай „Изтегли резервно копие“ редовно. За достъп от различни устройства ще добавим защитена онлайн база данни и вход с парола.</p>
 </div>
 <div id="passModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;z-index:200;padding:20px">
@@ -1183,22 +1184,38 @@ async function exportData(){
   URL.revokeObjectURL(a.href);
 }
 
+function setSyncStatus(text){
+  const el=document.getElementById('syncStatus');
+  if(el)el.textContent=text;
+}
 async function supaFetch(){
-  const res=await fetch(SUPA_URL+'app_data?id=eq.rent_manager&select=payload',{
-    headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY}
-  });
-  if(!res.ok)throw new Error('supa fetch '+res.status);
-  const rows=await res.json();
-  if(!rows||!rows.length)return null;
-  try{return JSON.parse(rows[0].payload);}catch(e){return null;}
+  try{
+    const res=await fetch(SUPA_URL+'app_data?id=eq.rent_manager&select=payload',{
+      headers:{apikey:SUPA_KEY}
+    });
+    if(!res.ok)throw new Error('supa fetch '+res.status);
+    const rows=await res.json();
+    setSyncStatus('Облак: свързан ✓');
+    if(!rows||!rows.length)return null;
+    try{return JSON.parse(rows[0].payload);}catch(e){return null;}
+  }catch(e){
+    setSyncStatus('Облак: грешка при четене');
+    throw e;
+  }
 }
 async function supaPush(envelope){
-  const res=await fetch(SUPA_URL+'app_data',{
-    method:'POST',
-    headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
-    body:JSON.stringify([{id:'rent_manager',payload:JSON.stringify(envelope),updated_at:new Date().toISOString()}])
-  });
-  if(!res.ok)throw new Error('supa push '+res.status);
+  try{
+    const res=await fetch(SUPA_URL+'app_data',{
+      method:'POST',
+      headers:{apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify([{id:'rent_manager',payload:JSON.stringify(envelope),updated_at:new Date().toISOString()}])
+    });
+    if(!res.ok)throw new Error('supa push '+res.status);
+    setSyncStatus('Облак: синхронизирано ✓');
+  }catch(e){
+    setSyncStatus('Облак: грешка при запис');
+    throw e;
+  }
 }
 
 async function boot(){
