@@ -1327,7 +1327,7 @@ function openTenantDetails(id){
   const phoneList=(t.phones||[]).filter(Boolean);
   const phoneHtml=phoneList.length?`<div class="phone-actions">${phoneList.map(ph=>`<a href="${telHref(ph)}">📞 Обади</a><a href="${smsHref(ph)}">💬 Съобщение</a>`).join('')}</div>`:'';
   document.getElementById('tenantDetailsTitle').textContent=t.name;
-  document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(props.length?cards.join('')+summary:'<p class="note">Няма свързан имот с този наемател.</p>');
+  document.getElementById('tenantDetailsBody').innerHTML=phoneHtml+(t.comment?`<p class="note">${esc(t.comment)}</p>`:'')+(props.length?cards.join('')+(props.length>1?summary:''):'<p class="note">Няма свързан имот с този наемател.</p>');
   const panel=document.getElementById('tenantDetailsPanel');
   panel.classList.remove('hidden');
   panel.scrollIntoView({behavior:'smooth',block:'start'});
