@@ -23,6 +23,8 @@ nav button.active{background:var(--green);color:#fff}
 .metric,.panel{background:var(--card);border-radius:20px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .metric small{color:var(--muted);font-size:13px;font-weight:500}
 .metric strong{display:block;font-size:28px;font-weight:700;letter-spacing:-.5px;margin-top:6px}
+.metric strong.pos{color:var(--green)}
+.metric strong.neg{color:var(--red)}
 .panel{margin-top:16px}
 .panel h2{font-size:20px;font-weight:700;letter-spacing:-.2px;margin:0 0 16px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
@@ -274,13 +276,15 @@ header{padding:16px 16px 4px}
 </form></div>
 </section>
 <section id="reports" class="hidden">
-<div class="panel"><h2>Месечна справка</h2><div class="row"><div class="field"><label>Месец</label><input type="month" id="reportMonth"></div></div><div id="reportResult"></div></div>
-<div class="panel"><h2>Годишна справка</h2><div class="row"><div class="field"><label>Година</label><select id="reportYear"></select></div></div><div id="yearReportResult"></div></div>
+<div class="panel"><h2>Месечна справка (собствени имоти)</h2><div class="row"><div class="field"><label>Месец</label><input type="month" id="reportMonth"></div></div><div id="reportResult"></div></div>
+<div class="panel"><h2>Годишна справка (собствени имоти)</h2><div class="row"><div class="field"><label>Година</label><select id="reportYear"></select></div></div><div id="yearReportResult"></div></div>
 </section>
 <section id="stats" class="hidden">
-<div class="panel"><h2>Приходи и разходи по месеци (твои имоти)</h2><div id="chartIncomeExpenses"></div></div>
+<div class="grid" id="statsKpis"></div>
+<div class="panel"><h2>Приходи и разходи по месеци (последните 12 месеца)</h2><div id="chartIncomeExpenses"></div></div>
 <div class="panel"><h2>Нетен приход по месеци</h2><div id="chartNet"></div></div>
-<div class="panel"><h2>Дългове по имоти</h2><div id="chartDebts"></div></div>
+<div class="panel"><h2>Печалба по имоти (общо)</h2><div id="chartProfit"></div></div>
+<div class="panel"><h2>Текущи дългове по имоти</h2><div id="chartDebts"></div></div>
 </section>
 <div id="syncStatus" class="note" style="margin-bottom:8px"></div>
 </div>
@@ -1075,26 +1079,61 @@ document.getElementById('reportMonth').value=new Date().toISOString().slice(0,7)
 document.getElementById('reportMonth').addEventListener('change',report);
 document.getElementById('reportYear').addEventListener('change',yearReport);
 
-function report(){
-  let v=document.getElementById('reportMonth').value;
-  if(!v)return;
-  let sum=0,tax=0,count=0;
+function incomeForMonth(key,propertyIds){
+  let sum=0,tax=0; const perProp={};
   db.payments.forEach(p=>{
-    const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(v)||0;
+    if(propertyIds&&!propertyIds.has(p.property))return;
+    const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(key)||0;
     if(per>0){
-      count++;
-      sum+=per;
+      sum+=per; perProp[p.property]=(perProp[p.property]||0)+per;
       const prop=byId(db.properties,p.property);
-      if(prop?.tax) tax+=per*.09;
+      if(prop?.tax)tax+=per*.09;
     }
   });
-  let monthExpenses=0;
+  return {sum,tax,perProp};
+}
+function expensesForMonth(key,propertyIds){
+  let sum=0; const perProp={}; const items=[];
   db.properties.forEach(p=>{
+    if(propertyIds&&!propertyIds.has(p.id))return;
     (p.expenses||[]).forEach(e=>{
-      if(e.date && e.date.slice(0,7)===v) monthExpenses+=Number(e.amount||0);
+      if(e.date&&e.date.slice(0,7)===key){
+        const a=Number(e.amount)||0;
+        sum+=a; perProp[p.id]=(perProp[p.id]||0)+a; items.push({p,e,a});
+      }
     });
   });
-  document.getElementById('reportResult').innerHTML=`<p>Получени наеми за периода: <b>${money(sum)}</b></p><p>Разходи за месеца: <b>${money(monthExpenses)}</b></p><p>Нетен приход: <b>${money(sum-monthExpenses)}</b></p><p>Изчислен данък по зададената ставка: <b>${money(tax)}</b></p><p>Брой плащания: <b>${count}</b></p>`;
+  return {sum,perProp,items};
+}
+function kpiHtml(label,value,cls){return `<div class="metric"><small>${label}</small><strong class="${cls||''}">${value}</strong></div>`;}
+function report(){
+  const v=document.getElementById('reportMonth').value;
+  if(!v)return;
+  const own=db.properties.filter(p=>!p.external);
+  const ownIds=new Set(own.map(p=>p.id));
+  const inc=incomeForMonth(v,ownIds);
+  const exp=expensesForMonth(v,ownIds);
+  const net=inc.sum-exp.sum;
+  const [y,m]=v.split('-').map(Number);
+  const prev=`${m===1?y-1:y}-${String(m===1?12:m-1).padStart(2,'0')}`;
+  const prevNet=incomeForMonth(prev,ownIds).sum-expensesForMonth(prev,ownIds).sum;
+  const diff=net-prevNet;
+  let html=`<div class="grid">${kpiHtml('Приходи',money(inc.sum))}${kpiHtml('Разходи',money(exp.sum))}${kpiHtml('Нетен приход',money(net),net<0?'neg':'pos')}${kpiHtml('Данък 9% (ориентировъчен)',money(inc.tax))}</div>`;
+  html+=`<p class="note">Предишен месец (${prev}): нетен приход ${money(prevNet)} · Разлика: <b>${diff>=0?'+':''}${money(diff)}</b></p>`;
+  const rows=own.filter(p=>(inc.perProp[p.id]||0)>0||(exp.perProp[p.id]||0)>0).map(p=>`<tr><td>${esc(p.name)}</td><td>${money(inc.perProp[p.id]||0)}</td><td>${money(exp.perProp[p.id]||0)}</td><td><b>${money((inc.perProp[p.id]||0)-(exp.perProp[p.id]||0))}</b></td></tr>`);
+  html+=`<h3 style="font-size:16px;margin:16px 0 8px">По имоти</h3>`+(rows.length?table(['Имот','Приходи','Разходи','Нетно'],rows):'<div class="empty">Няма дейност през месеца.</div>');
+  const pays=db.payments.filter(p=>ownIds.has(p.property)&&(allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(v)||0)>0);
+  if(pays.length){
+    html+=`<h3 style="font-size:16px;margin:16px 0 8px">Плащания през месеца</h3>`+table(['Имот / наемател','Период','Приход през месеца'],pays.map(p=>{
+      const prop=byId(db.properties,p.property);
+      const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(v)||0;
+      return `<tr><td>${esc(prop?.name||'')}<br><span class="muted">${esc(p.tenantName||'')}</span></td><td>${fmtDate(p.from)} – ${fmtDate(p.to)}</td><td>${money(per)}</td></tr>`;
+    }));
+  }
+  if(exp.items.length){
+    html+=`<h3 style="font-size:16px;margin:16px 0 8px">Разходи през месеца</h3>`+table(['Имот','Описание','Дата','Сума'],exp.items.map(({p,e,a})=>`<tr><td>${esc(p.name)}</td><td>${esc(e.description)}</td><td>${fmtDate(e.date)}</td><td>${money(a)}</td></tr>`));
+  }
+  document.getElementById('reportResult').innerHTML=html;
 }
 
 function fillReportYears(){
@@ -1106,25 +1145,18 @@ function fillReportYears(){
 function yearReport(){
   const y=document.getElementById('reportYear').value;
   if(!y)return;
+  const ownIds=new Set(db.properties.filter(p=>!p.external).map(p=>p.id));
   const rows=[]; let totSum=0,totExp=0,totTax=0;
   for(let m=1;m<=12;m++){
     const key=`${y}-${String(m).padStart(2,'0')}`;
-    let sum=0,tax=0;
-    db.payments.forEach(p=>{
-      const per=allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(key)||0;
-      if(per>0){
-        sum+=per;
-        const prop=byId(db.properties,p.property);
-        if(prop?.tax)tax+=per*.09;
-      }
-    });
-    let exp=0;
-    db.properties.forEach(p=>(p.expenses||[]).forEach(e=>{if(e.date&&e.date.slice(0,7)===key)exp+=Number(e.amount||0);}));
-    totSum+=sum; totExp+=exp; totTax+=tax;
-    rows.push(`<tr><td>${String(m).padStart(2,'0')}.${y}</td><td>${money(sum)}</td><td>${money(exp)}</td><td>${money(sum-exp)}</td><td>${money(tax)}</td></tr>`);
+    const inc=incomeForMonth(key,ownIds);
+    const exp=expensesForMonth(key,ownIds).sum;
+    totSum+=inc.sum; totExp+=exp; totTax+=inc.tax;
+    rows.push(`<tr><td>${String(m).padStart(2,'0')}.${y}</td><td>${money(inc.sum)}</td><td>${money(exp)}</td><td>${money(inc.sum-exp)}</td><td>${money(inc.tax)}</td></tr>`);
   }
   rows.push(`<tr><td><b>Общо</b></td><td><b>${money(totSum)}</b></td><td><b>${money(totExp)}</b></td><td><b>${money(totSum-totExp)}</b></td><td><b>${money(totTax)}</b></td></tr>`);
-  document.getElementById('yearReportResult').innerHTML=table(['Месец','Наеми','Разходи','Нето','Данък'],rows);
+  const net=totSum-totExp;
+  document.getElementById('yearReportResult').innerHTML=`<div class="grid">${kpiHtml('Общо приходи',money(totSum))}${kpiHtml('Общо разходи',money(totExp))}${kpiHtml('Нетен резултат',money(net),net<0?'neg':'pos')}${kpiHtml('Данък 9% (ориентировъчен)',money(totTax))}</div>`+table(['Месец','Приходи','Разходи','Нетно','Данък'],rows);
 }
 document.getElementById('importFile').addEventListener('change',e=>{
   const file=e.target.files[0];
@@ -1528,15 +1560,59 @@ function debtChart(elId,items){
   });
   el.innerHTML=`<svg viewBox="0 0 700 ${H}" style="width:100%;height:auto">${s}</svg>`;
 }
+function hbarChart(elId,items){
+  const el=document.getElementById(elId);
+  if(!items.length){el.innerHTML='<div class="empty">Няма данни.</div>';return;}
+  const max=Math.max(1,...items.map(i=>Math.abs(i.amount)));
+  const rowH=34,H=items.length*rowH+6;
+  let s='';
+  items.forEach((it,i)=>{
+    const y=i*rowH+4;
+    const w=Math.max(2,(Math.abs(it.amount)/max)*380);
+    const color=it.amount>=0?'#0a6e52':'#d43b32';
+    s+=`<text x="0" y="${y+14}" font-size="12" fill="#1c1c1e">${esc(it.name)}</text>`;
+    s+=`<rect x="150" y="${y}" width="${w.toFixed(1)}" height="18" rx="4" fill="${color}" opacity="0.85"/>`;
+    s+=`<text x="${(156+w).toFixed(1)}" y="${y+14}" font-size="12" fill="#1c1c1e">${money(it.amount)}</text>`;
+  });
+  el.innerHTML=`<svg viewBox="0 0 700 ${H}" style="width:100%;height:auto">${s}</svg><div class="note">🟢 Печалба · 🔴 Загуба</div>`;
+}
 function renderStats(){
   const months=lastMonths(12);
   const own=db.properties.filter(p=>!p.external);
   const ownIds=new Set(own.map(p=>p.id));
-  const income=months.map(key=>db.payments.filter(p=>ownIds.has(p.property)).reduce((s,p)=>s+(allocateByPeriods(p.from,p.to,Number(p.amount)||0).get(key)||0),0));
-  const expenses=months.map(key=>own.reduce((s,p)=>s+(p.expenses||[]).filter(e=>e.date&&e.date.slice(0,7)===key).reduce((a,e)=>a+Number(e.amount||0),0),0));
+  const income=months.map(key=>incomeForMonth(key,ownIds).sum);
+  const expenses=months.map(key=>expensesForMonth(key,ownIds).sum);
   const labels=months.map(k=>{const parts=k.split('-');return `${+parts[1]}.${parts[0].slice(2)}`;});
   groupedChart('chartIncomeExpenses',labels,income,expenses);
   netChart('chartNet',labels,income.map((v,i)=>v-expenses[i]));
+  // Key metrics
+  const y=String(new Date().getFullYear());
+  let yearIncome=0,yearExpenses=0;
+  for(let m=1;m<=12;m++){
+    const key=`${y}-${String(m).padStart(2,'0')}`;
+    yearIncome+=incomeForMonth(key,ownIds).sum;
+    yearExpenses+=expensesForMonth(key,ownIds).sum;
+  }
+  const yearNet=yearIncome-yearExpenses;
+  const net12=income.reduce((s,v,i)=>s+v-expenses[i],0);
+  const avg12=net12/12;
+  const totalDebt=own.reduce((s,p)=>s+getPropertyDebt(p.id).owedAmount,0);
+  const pendingTransfer=db.properties.filter(p=>p.external).reduce((s,p)=>s+getTransferStatus(p.id).pending,0);
+  document.getElementById('statsKpis').innerHTML=
+    kpiHtml('Приходи тази година',money(yearIncome))+
+    kpiHtml('Разходи тази година',money(yearExpenses))+
+    kpiHtml('Нетен резултат (година)',money(yearNet),yearNet<0?'neg':'pos')+
+    kpiHtml('Средномесечен нетен (12 м.)',money(avg12),avg12<0?'neg':'pos')+
+    kpiHtml('Текущи дългове',money(totalDebt),totalDebt>0?'neg':'')+
+    kpiHtml('За предаване на собственици',money(pendingTransfer),pendingTransfer>0?'neg':'');
+  // Profit per property (all time; external nets out owner transfers)
+  const profitItems=db.properties.map(p=>{
+    const collected=db.payments.filter(x=>x.property===p.id).reduce((s,x)=>s+Number(x.amount)||0,0);
+    const exp=(p.expenses||[]).reduce((s,e)=>s+Number(e.amount)||0,0);
+    const transferred=p.external?getTransferStatus(p.id).transferred:0;
+    return {name:p.name,amount:collected-transferred-exp};
+  }).filter(x=>Math.abs(x.amount)>0.005).sort((a,b)=>b.amount-a.amount);
+  hbarChart('chartProfit',profitItems);
   const debts=own.map(p=>({name:p.name,amount:getPropertyDebt(p.id).owedAmount})).filter(x=>x.amount>0.005);
   debtChart('chartDebts',debts);
 }
