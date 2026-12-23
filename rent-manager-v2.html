@@ -186,18 +186,62 @@ function render(){
     });
   });
   
+  // Calculate debt per property: find first unpaid month, count months until current
+  function getPropertyDebt(propId){
+    const prop=byId(db.properties,propId);
+    if(!prop)return {paidThrough:null, owedMonths:[], owedAmount:0};
+    // Collect all paid months for this property
+    const paidMonths=new Set();
+    db.payments.forEach(p=>{
+      if(p.property===propId){
+        monthsBetween(p.from,p.to).forEach(m=>paidMonths.add(m));
+      }
+    });
+    if(paidMonths.size===0){
+      // No payments at all - owes from beginning? We don't know start date, assume current month
+      return {paidThrough:null, owedMonths:[ym], owedAmount:Number(prop.rent)};
+    }
+    // Find the latest paid month
+    const sortedPaid=[...paidMonths].sort();
+    const lastPaid=sortedPaid[sortedPaid.length-1];
+    // Calculate months owed from month after lastPaid until current month
+    const [ly,lm]=lastPaid.split('-').map(Number);
+    const [cy,cm]=ym.split('-').map(Number);
+    const owedMonths=[];
+    let cur=new Date(ly,lm,1); // lm is 1-based, Date expects 0-based, so lm gives next month... actually:
+    // lastPaid = "2026-09" means paid through September. Owed from October.
+    cur=new Date(ly,lm,1); // lm (1-based) as month index gives us the month AFTER lastPaid
+    const end=new Date(cy,cm-1,1);
+    while(cur<=end){
+      owedMonths.push(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}`);
+      cur.setMonth(cur.getMonth()+1);
+    }
+    const owedAmount=owedMonths.length*Number(prop.rent);
+    return {paidThrough:lastPaid, owedMonths, owedAmount};
+  }
+  
+  // Calculate total debt across all properties
+  let totalDebt=0;
+  const debtDetails=[];
+  db.properties.forEach(p=>{
+    const debt=getPropertyDebt(p.id);
+    totalDebt+=debt.owedAmount;
+    debtDetails.push({prop:p, ...debt});
+  });
+  
   document.getElementById('mRent').textContent=money(rent);
   document.getElementById('mPaid').textContent=money(paid);
-  document.getElementById('mDue').textContent=money(Math.max(0,rent-paid));
+  document.getElementById('mDue').textContent=money(totalDebt);
   document.getElementById('mExpenses').textContent=money(expenses);
   
-  // Due list
-  let paidProps=new Set();
-  db.payments.forEach(p=>{
-    const months=monthsBetween(p.from,p.to);
-    if(months.includes(ym)) paidProps.add(p.property);
-  });
-  document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Статус'],db.properties.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${money(p.rent)}</td><td>${paidProps.has(p.id)?'<span class="tag">Платен</span>':'<span class="tag no">Неплатен</span>'}</td></tr>`));
+  // Due list with debt details
+  document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Платено до','Дължи за','Дължима сума','Статус'],
+    debtDetails.map(d=>{
+      const status=d.owedMonths.length===0?'<span class="tag">Платен</span>':'<span class="tag no">Дължи '+d.owedMonths.length+' мес.'+'</span>';
+      const owedInfo=d.owedMonths.length?`<span class="muted">${d.owedMonths.join(', ')}</span>`:'—';
+      return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough||'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td></tr>`;
+    })
+  );
   
   // Recent payments
   document.getElementById('recent').innerHTML=table(['Период','Имот','Сума'],db.payments.slice().sort((a,b)=>b.from.localeCompare(a.from)).slice(0,5).map(p=>`<tr><td>${esc(p.from)} – ${esc(p.to)}</td><td>${esc(byId(db.properties,p.property)?.name||'—')}</td><td>${money(p.amount)}</td></tr>`));
