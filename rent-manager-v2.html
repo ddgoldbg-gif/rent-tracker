@@ -49,7 +49,8 @@ td{font-size:14px}
 .hidden{display:none}
 .note{font-size:13px;color:var(--muted);line-height:1.6}
 .empty{padding:28px;text-align:center;color:var(--muted)}
-.expense-item{margin-top:6px;padding:8px 12px;background:#f7f7fa;border-radius:10px;font-size:13px}
+.header-actions{display:flex;gap:8px;flex-wrap:wrap}
+.expense-item{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding:8px 12px;background:#f7f7fa;border-radius:10px;font-size:13px}
 .expense-item input{flex:1;padding:6px;font-size:13px}
 @media(max-width:760px){
 h1{font-size:28px}
@@ -64,7 +65,7 @@ form.row>button{width:100%}
 </style>
 </head>
 <body>
-<header><div><h1>Управление на наеми</h1><small>Имотите, плащанията, депозитите и данъците на едно място</small></div><button class="secondary" onclick="exportData()">Изтегли резервно копие</button></header>
+<header><div><h1>Управление на наеми</h1><small>Имотите, плащанията, депозитите и данъците на едно място</small></div><div class="header-actions"><button class="secondary" onclick="exportData()">Изтегли резервно копие</button><button class="secondary" onclick="document.getElementById('importFile').click()">Възстанови от копие</button><input type="file" id="importFile" accept=".json,application/json" style="display:none"></div></header>
 <div class="wrap">
 <nav id="nav">
 <button class="active" data-tab="dashboard">Табло</button><button data-tab="properties">Имоти</button><button data-tab="tenants">Наематели</button><button data-tab="payments">Плащания</button><button data-tab="deposits">Депозити</button><button data-tab="transfers">Прехвърляния</button><button data-tab="reports">Справки</button>
@@ -93,10 +94,18 @@ form.row>button{width:100%}
 <input type="hidden" name="id">
 <div class="field"><label>Наименование / адрес</label><input name="name" required></div>
 <div class="field"><label>Месечен наем (€)</label><input name="rent" type="number" min="0" step="1" required></div>
-<div class="field"><label>Наемател</label><select name="tenant" id="editPropertyTenant" required></select></div>
+<div class="field"><label>Наемател</label><select name="tenant" id="editPropertyTenant"></select></div>
 <div class="field"><label>Данък 9%</label><label><input name="tax" type="checkbox"> Начислява се данък</label></div>
 <div class="field"><label>Собственост</label><label><input name="external" type="checkbox"> Външен имот (собственикът е друго лице)</label></div>
 <button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelPropertyEdit()">Отказ</button>
+</form></div>
+<div class="panel hidden" id="expensePanel"><h2 id="expensePanelTitle">Добави разход</h2>
+<form id="expenseForm" class="row">
+<input type="hidden" name="id"><input type="hidden" name="property">
+<div class="field"><label>Описание</label><input name="description" required></div>
+<div class="field"><label>Сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
+<div class="field"><label>Дата</label><input name="date" type="date" required></div>
+<button type="submit">Запази разхода</button><button type="button" class="secondary" onclick="cancelExpenseEdit()">Отказ</button>
 </form></div>
 </section>
 <section id="tenants" class="hidden">
@@ -129,11 +138,28 @@ form.row>button{width:100%}
 <p class="note">Въведи периода, за който се отнася плащането (напр. 01.05.2026 – 31.12.2026) и общата сума. Програмата автоматично изчислява колко месеца покрива и сумата на месец.</p>
 <div id="paymentPreview" class="note" style="margin-top:10px"></div></div>
 <div class="panel"><h2>История на плащанията</h2><div id="paymentList"></div></div>
+<div class="panel hidden" id="editPaymentPanel"><h2>Редактирай плащане</h2>
+<form id="editPaymentForm" class="row">
+<input type="hidden" name="id">
+<div class="field"><label>Имот</label><select name="property" id="editPaymentProperty" required></select></div>
+<div class="field"><label>От дата</label><input name="from" type="date" required></div>
+<div class="field"><label>До дата</label><input name="to" type="date" required></div>
+<div class="field"><label>Обща получена сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
+<button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelPaymentEdit()">Отказ</button>
+</form></div>
 </section>
 <section id="deposits" class="hidden">
 <div class="panel"><h2>Запиши депозит</h2><form id="depositForm" class="row">
 <div class="field"><label>Имот</label><select name="property" id="depositProperty" required></select></div><div class="field"><label>Дата на получаване</label><input name="date" type="date" required></div><div class="field"><label>Сума (€)</label><input name="amount" type="number" min="1" step="1" required></div><button>Запази депозит</button></form></div>
 <div class="panel"><h2>Депозити</h2><div id="depositList"></div></div>
+<div class="panel hidden" id="editDepositPanel"><h2>Редактирай депозит</h2>
+<form id="editDepositForm" class="row">
+<input type="hidden" name="id">
+<div class="field"><label>Имот</label><select name="property" id="editDepositProperty" required></select></div>
+<div class="field"><label>Дата на получаване</label><input name="date" type="date" required></div>
+<div class="field"><label>Сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
+<button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelDepositEdit()">Отказ</button>
+</form></div>
 </section>
 <section id="transfers" class="hidden">
 <div class="panel"><h2>Запиши прехвърляне на собственик</h2><form id="transferForm" class="row">
@@ -144,9 +170,19 @@ form.row>button{width:100%}
 <button>Запази прехвърлянето</button></form>
 <p class="note">Избери външен имот, въведи периода от наемите, които си предал на собственика (напр. 01.09.2026 – 30.11.2026) и прехвърлената сума. Програмата показва кои месеци са покрити.</p></div>
 <div class="panel"><h2>История на прехвърлянията</h2><div id="transferList"></div></div>
+<div class="panel hidden" id="editTransferPanel"><h2>Редактирай прехвърляне</h2>
+<form id="editTransferForm" class="row">
+<input type="hidden" name="id">
+<div class="field"><label>Имот</label><select name="property" id="editTransferProperty" required></select></div>
+<div class="field"><label>От дата</label><input name="from" type="date" required></div>
+<div class="field"><label>До дата</label><input name="to" type="date" required></div>
+<div class="field"><label>Прехвърлена сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
+<button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelTransferEdit()">Отказ</button>
+</form></div>
 </section>
 <section id="reports" class="hidden">
 <div class="panel"><h2>Месечна справка</h2><div class="row"><div class="field"><label>Месец</label><input type="month" id="reportMonth"></div></div><div id="reportResult"></div></div>
+<div class="panel"><h2>Годишна справка</h2><div class="row"><div class="field"><label>Година</label><select id="reportYear"></select></div></div><div id="yearReportResult"></div></div>
 </section>
 <p class="note">Версия 2. Данните се пазят локално в този браузър и на това устройство. Използвай „Изтегли резервно копие“ редовно. За достъп от различни устройства ще добавим защитена онлайн база данни и вход с парола.</p>
 </div>
@@ -195,7 +231,7 @@ function monthsBetween(from,to){
 
 function fillSelects(){
   let opts=db.properties.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  ['paymentProperty','depositProperty'].forEach(x=>document.getElementById(x).innerHTML=opts||'<option value="">Добави първо имот</option>');
+  ['paymentProperty','depositProperty','editPaymentProperty','editDepositProperty','editTransferProperty'].forEach(x=>document.getElementById(x).innerHTML=opts||'<option value="">Добави първо имот</option>');
   document.getElementById('propertyTenant').innerHTML='<option value="">Без наемател</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
   document.getElementById('transferProperty').innerHTML=db.properties.filter(p=>p.external).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')||'<option value="">Добави първо външен имот</option>';
 }
@@ -231,33 +267,33 @@ function render(){
   document.getElementById('propertyList').innerHTML=table(['Имот','Наем','Наемател','Разходи','Данък','Действия'],db.properties.map(p=>{
     const expenses=p.expenses||[];
     const totalExpenses=expenses.reduce((s,e)=>s+Number(e.amount||0),0);
-    const expenseList=expenses.length?expenses.map(e=>`<div class="expense-item">${esc(e.description)}: ${money(e.amount)}</div>`).join(''):'<span class="muted">Няма разходи</span>';
+    const expenseList=expenses.length?expenses.map(e=>`<div class="expense-item"><span>${esc(e.description)}: <b>${money(e.amount)}</b> <span class="muted">${fmtDate(e.date)}</span></span><span class="actions"><button class="secondary" onclick="editExpense('${p.id}','${e.id}')">Редактирай</button><button class="danger" onclick="delExpense('${p.id}','${e.id}')">Изтрий</button></span></div>`).join(''):'<span class="muted">Няма разходи</span>';
     let nameCell=`${esc(p.name)}<br>${p.external?'<span class="tag gold">Външен имот</span>':'<span class="tag">Мой имот</span>'}`;
     if(p.external){
       const st=getTransferStatus(p.id);
       if(st.pending.length) nameCell+=`<br><span class="muted" style="font-size:12px">За предаване на собственика: <b>${money(st.pendingAmount)}</b> (${st.pending.length} мес.: ${st.pending.map(fmtMonth).join(', ')})</span>`;
       else if(st.collected.length) nameCell+='<br><span class="muted" style="font-size:12px">Всичко е прехвърлено на собственика</span>';
     }
-    return `<tr><td>${nameCell}</td><td>${money(p.rent)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${expenseList}<br><b>Общо: ${money(totalExpenses)}</b></td><td>${p.tax?'<span class="tag">9% включен</span>':'<span class="tag no">Не се начислява</span>'}</td><td><div class="actions"><button class="secondary" onclick="editProperty('${p.id}')">Редактирай</button><button class="secondary" onclick="addExpense('${p.id}')">+ Разход</button><button class="danger" onclick="del('properties','${p.id}')">Изтрий</button></div></td></tr>`;
+    return `<tr><td>${nameCell}</td><td>${money(p.rent)}</td><td>${esc(byId(db.tenants,p.tenant)?.name||'—')}</td><td>${expenseList}<br><b>Общо: ${money(totalExpenses)}</b></td><td>${p.tax?'<span class="tag">9% включен</span>':'<span class="tag no">Не се начислява</span>'}</td><td><div class="actions"><button class="secondary" onclick="editProperty('${p.id}')">Редактирай</button><button class="secondary" onclick="openExpenseForm('${p.id}')">+ Разход</button><button class="danger" onclick="del('properties','${p.id}')">Изтрий</button></div></td></tr>`;
   }));
   
   // Payments history with month breakdown
-  document.getElementById('paymentList').innerHTML=table(['Имот / наемател','Период','Брой месеца','Сума на месец','Обща сума','Данък 9%','Действия'],db.payments.map(p=>{
+  document.getElementById('paymentList').innerHTML=table(['Имот / наемател','Период','Брой месеца','Сума на месец','Обща сума','Данък 9%','Действия'],db.payments.slice().sort((a,b)=>b.from.localeCompare(a.from)).map(p=>{
     const prop=byId(db.properties,p.property);
     const months=monthsBetween(p.from,p.to);
     const perMonth=months.length?p.amount/months.length:0;
     const tax=prop?.tax?p.amount*.09:0;
-    return `<tr><td>${esc(prop?.name||'Изтрит имот')}<br><span class="muted">${esc(p.tenantName||byId(db.tenants,prop?.tenant)?.name||'')}</span></td><td>${fmtDate(p.from)} – ${fmtDate(p.to)}<br><span class="muted">${months.map(fmtMonth).join(', ')}</span></td><td>${months.length}</td><td>${money(perMonth)}</td><td>${money(p.amount)}</td><td>${prop?.tax?money(tax):'—'}</td><td><button class="danger" onclick="del('payments','${p.id}')">Изтрий</button></td></tr>`;
-  }).sort((a,b)=>0));
+    return `<tr><td>${esc(prop?.name||'Изтрит имот')}<br><span class="muted">${esc(p.tenantName||byId(db.tenants,prop?.tenant)?.name||'')}</span></td><td>${fmtDate(p.from)} – ${fmtDate(p.to)}<br><span class="muted">${months.map(fmtMonth).join(', ')}</span></td><td>${months.length}</td><td>${money(perMonth)}</td><td>${money(p.amount)}</td><td>${prop?.tax?money(tax):'—'}</td><td><div class="actions"><button class="secondary" onclick="editPayment('${p.id}')">Редактирай</button><button class="danger" onclick="del('payments','${p.id}')">Изтрий</button></div></td></tr>`;
+  }));
   
   // Deposits list
-  document.getElementById('depositList').innerHTML=table(['Имот','Получен на','Сума','Статус',''],db.deposits.map(d=>`<tr><td>${esc(byId(db.properties,d.property)?.name||'Изтрит имот')}</td><td>${fmtDate(d.date)}</td><td>${money(d.amount)}</td><td>${d.returned?'<span class="tag">Върнат</span>':'<span class="tag">Задържан</span>'}</td><td>${d.returned?'':`<button class="secondary" onclick="returnDeposit('${d.id}')">Отбележи върнат</button>`}</td></tr>`));
+  document.getElementById('depositList').innerHTML=table(['Имот','Получен на','Сума','Статус','Действия'],db.deposits.map(d=>`<tr><td>${esc(byId(db.properties,d.property)?.name||'Изтрит имот')}</td><td>${fmtDate(d.date)}</td><td>${money(d.amount)}</td><td>${d.returned?'<span class="tag">Върнат</span>':'<span class="tag">Задържан</span>'}</td><td><div class="actions"><button class="secondary" onclick="editDeposit('${d.id}')">Редактирай</button>${d.returned?'':`<button class="secondary" onclick="returnDeposit('${d.id}')">Отбележи върнат</button>`}<button class="danger" onclick="del('deposits','${d.id}')">Изтрий</button></div></td></tr>`));
   
   // Transfers to owners list
-  document.getElementById('transferList').innerHTML=table(['Имот','Период','Месеци','Сума','Действия'],db.transfers.map(t=>{
+  document.getElementById('transferList').innerHTML=table(['Имот','Период','Месеци','Сума','Действия'],db.transfers.slice().sort((a,b)=>b.from.localeCompare(a.from)).map(t=>{
     const months=monthsBetween(t.from,t.to);
-    return `<tr><td>${esc(byId(db.properties,t.property)?.name||'Изтрит имот')}</td><td>${fmtDate(t.from)} – ${fmtDate(t.to)}</td><td>${months.map(fmtMonth).join(', ')}</td><td>${money(t.amount)}</td><td><button class="danger" onclick="del('transfers','${t.id}')">Изтрий</button></td></tr>`;
-  }).sort((a,b)=>0));
+    return `<tr><td>${esc(byId(db.properties,t.property)?.name||'Изтрит имот')}</td><td>${fmtDate(t.from)} – ${fmtDate(t.to)}</td><td>${months.map(fmtMonth).join(', ')}</td><td>${money(t.amount)}</td><td><div class="actions"><button class="secondary" onclick="editTransfer('${t.id}')">Редактирай</button><button class="danger" onclick="del('transfers','${t.id}')">Изтрий</button></div></td></tr>`;
+  }));
   
   // Dashboard metrics
   let now=new Date(), ym=now.toISOString().slice(0,7);
@@ -283,38 +319,29 @@ function render(){
     });
   });
   
-  // Calculate debt per property: find first unpaid month, count months until current
+  // Debt per property based on real amounts paid per month
   function getPropertyDebt(propId){
     const prop=byId(db.properties,propId);
     if(!prop)return {paidThrough:null, owedMonths:[], owedAmount:0};
-    // Collect all paid months for this property
-    const paidMonths=new Set();
+    const rent=Number(prop.rent)||0;
+    const paid=new Map();
     db.payments.forEach(p=>{
-      if(p.property===propId){
-        monthsBetween(p.from,p.to).forEach(m=>paidMonths.add(m));
-      }
+      if(p.property!==propId)return;
+      const months=monthsBetween(p.from,p.to);
+      const per=months.length?Number(p.amount)/months.length:0;
+      months.forEach(m=>paid.set(m,(paid.get(m)||0)+per));
     });
-    if(paidMonths.size===0){
-      // No payments at all - owes from beginning? We don't know start date, assume current month
-      return {paidThrough:null, owedMonths:[ym], owedAmount:Number(prop.rent)};
-    }
-    // Find the latest paid month
-    const sortedPaid=[...paidMonths].sort();
-    const lastPaid=sortedPaid[sortedPaid.length-1];
-    // Calculate months owed from month after lastPaid until current month
-    const [ly,lm]=lastPaid.split('-').map(Number);
-    const [cy,cm]=ym.split('-').map(Number);
-    const owedMonths=[];
-    let cur=new Date(ly,lm,1); // lm is 1-based, Date expects 0-based, so lm gives next month... actually:
-    // lastPaid = "2026-09" means paid through September. Owed from October.
-    cur=new Date(ly,lm,1); // lm (1-based) as month index gives us the month AFTER lastPaid
-    const end=new Date(cy,cm-1,1);
+    if(paid.size===0)return {paidThrough:null, owedMonths:[ym], owedAmount:rent};
+    const owedMonths=[]; let owedAmount=0; let paidThrough=null;
+    let cur=new Date([...paid.keys()].sort()[0]+'-01');
+    const end=new Date(ym+'-01');
     while(cur<=end){
-      owedMonths.push(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}`);
+      const m=`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}`;
+      const due=Math.max(0,rent-(paid.get(m)||0));
+      if(due>0.005){owedMonths.push(m); owedAmount+=due;} else {paidThrough=m;}
       cur.setMonth(cur.getMonth()+1);
     }
-    const owedAmount=owedMonths.length*Number(prop.rent);
-    return {paidThrough:lastPaid, owedMonths, owedAmount};
+    return {paidThrough, owedMonths, owedAmount};
   }
   
   // Calculate total debt across all properties
@@ -334,7 +361,8 @@ function render(){
   // Due list with debt details
   document.getElementById('dueList').innerHTML=table(['Имот','Наемател','Наем','Платено до','Дължи за','Дължима сума','Статус'],
     debtDetails.map(d=>{
-      const status=d.owedMonths.length===0?'<span class="tag">Платен</span>':'<span class="tag no">Дължи '+d.owedMonths.length+' мес.'+'</span>';
+      const overdue=d.owedMonths.some(m=>m<ym);
+      const status=d.owedMonths.length===0?'<span class="tag">Платен</span>':(overdue?'<span class="tag no">Просрочено · '+d.owedMonths.length+' мес.</span>':'<span class="tag no">Дължи '+d.owedMonths.length+' мес.</span>');
       const owedInfo=d.owedMonths.length?`<span class="muted">${d.owedMonths.map(fmtMonth).join(', ')}</span>`:'—';
       return `<tr><td>${esc(d.prop.name)}</td><td>${esc(byId(db.tenants,d.prop.tenant)?.name||'—')}</td><td>${money(d.prop.rent)}</td><td>${d.paidThrough?fmtMonth(d.paidThrough):'—'}</td><td>${owedInfo}</td><td><b>${money(d.owedAmount)}</b></td><td>${status}</td></tr>`;
     })
@@ -343,7 +371,9 @@ function render(){
   // Recent payments
   document.getElementById('recent').innerHTML=table(['Период','Имот','Сума'],db.payments.slice().sort((a,b)=>b.from.localeCompare(a.from)).slice(0,5).map(p=>`<tr><td>${fmtDate(p.from)} – ${fmtDate(p.to)}</td><td>${esc(byId(db.properties,p.property)?.name||'—')}</td><td>${money(p.amount)}</td></tr>`));
   
+  fillReportYears();
   report();
+  yearReport();
 }
 
 function editProperty(key){
@@ -351,7 +381,7 @@ function editProperty(key){
   const panel=document.getElementById('editPropertyPanel');
   const form=document.getElementById('editPropertyForm');
   const tenantSelect=document.getElementById('editPropertyTenant');
-  tenantSelect.innerHTML=db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  tenantSelect.innerHTML='<option value="">Без наемател</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
   form.elements.id.value=p.id;
   form.elements.name.value=p.name;
   form.elements.rent.value=p.rent;
@@ -376,19 +406,126 @@ function del(type,key){if(confirm('Сигурен ли си, че искаш д�
 
 function returnDeposit(key){let d=byId(db.deposits,key);if(d){d.returned=true;d.returnDate=new Date().toISOString().slice(0,10);save()}}
 
-function addExpense(propertyId){
-  const desc=prompt('Описание на разхода:');
-  if(!desc)return;
-  const amount=prompt('Сума (€):');
-  if(!amount||isNaN(amount))return;
-  const date=prompt('Дата (ГГГГ-MM-DD):',new Date().toISOString().slice(0,10));
-  if(!date)return;
-  const prop=byId(db.properties,propertyId);
-  if(!prop.expenses)prop.expenses=[];
-  prop.expenses.push({id:id(),description:desc,amount:Math.round(Number(amount)),date:date});
-  save();
+function openExpenseForm(propertyId){
+  const form=document.getElementById('expenseForm');
+  form.reset();
+  form.elements.id.value='';
+  form.elements.property.value=propertyId;
+  form.elements.date.value=new Date().toISOString().slice(0,10);
+  document.getElementById('expensePanelTitle').textContent='Добави разход';
+  const panel=document.getElementById('expensePanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
 }
+function editExpense(propertyId,expenseId){
+  const prop=byId(db.properties,propertyId);
+  const e=prop&&(prop.expenses||[]).find(x=>x.id===expenseId);
+  if(!e)return;
+  const form=document.getElementById('expenseForm');
+  form.elements.id.value=e.id;
+  form.elements.property.value=propertyId;
+  form.elements.description.value=e.description;
+  form.elements.amount.value=e.amount;
+  form.elements.date.value=e.date;
+  document.getElementById('expensePanelTitle').textContent='Редактирай разход';
+  const panel=document.getElementById('expensePanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelExpenseEdit(){document.getElementById('expensePanel').classList.add('hidden');document.getElementById('expenseForm').reset()}
+function delExpense(propertyId,expenseId){
+  const prop=byId(db.properties,propertyId);
+  if(!prop)return;
+  if(confirm('Сигурен ли си, че искаш да изтриеш този разход?')){
+    prop.expenses=(prop.expenses||[]).filter(x=>x.id!==expenseId);
+    save();
+  }
+}
+document.getElementById('expenseForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=new FormData(e.target);
+  const prop=byId(db.properties,f.get('property'));
+  if(!prop)return;
+  if(!prop.expenses)prop.expenses=[];
+  const data={description:f.get('description'),amount:Math.round(Number(f.get('amount'))),date:f.get('date')};
+  const existing=prop.expenses.find(x=>x.id===f.get('id'));
+  if(existing)Object.assign(existing,data);
+  else prop.expenses.push({id:id(),...data});
+  cancelExpenseEdit(); save();
+});
 
+function editPayment(key){
+  const p=byId(db.payments,key); if(!p)return;
+  const form=document.getElementById('editPaymentForm');
+  form.elements.id.value=p.id;
+  form.elements.property.value=p.property;
+  form.elements.from.value=p.from;
+  form.elements.to.value=p.to;
+  form.elements.amount.value=p.amount;
+  const panel=document.getElementById('editPaymentPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelPaymentEdit(){document.getElementById('editPaymentPanel').classList.add('hidden');document.getElementById('editPaymentForm').reset()}
+document.getElementById('editPaymentForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=new FormData(e.target), p=byId(db.payments,f.get('id'));
+  if(!p)return;
+  const prop=byId(db.properties,f.get('property'));
+  p.property=f.get('property');
+  p.tenantName=byId(db.tenants,prop?.tenant)?.name||'';
+  p.from=f.get('from'); p.to=f.get('to');
+  p.amount=Math.round(Number(f.get('amount')));
+  const months=monthsBetween(p.from,p.to);
+  p.months=months;
+  p.perMonth=months.length?p.amount/months.length:0;
+  cancelPaymentEdit(); save();
+});
+function editDeposit(key){
+  const d=byId(db.deposits,key); if(!d)return;
+  const form=document.getElementById('editDepositForm');
+  form.elements.id.value=d.id;
+  form.elements.property.value=d.property;
+  form.elements.date.value=d.date;
+  form.elements.amount.value=d.amount;
+  const panel=document.getElementById('editDepositPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelDepositEdit(){document.getElementById('editDepositPanel').classList.add('hidden');document.getElementById('editDepositForm').reset()}
+document.getElementById('editDepositForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=new FormData(e.target), d=byId(db.deposits,f.get('id'));
+  if(!d)return;
+  const prop=byId(db.properties,f.get('property'));
+  d.property=f.get('property');
+  d.tenantName=byId(db.tenants,prop?.tenant)?.name||'';
+  d.date=f.get('date');
+  d.amount=Math.round(Number(f.get('amount')));
+  cancelDepositEdit(); save();
+});
+function editTransfer(key){
+  const t=byId(db.transfers,key); if(!t)return;
+  const form=document.getElementById('editTransferForm');
+  form.elements.id.value=t.id;
+  form.elements.property.value=t.property;
+  form.elements.from.value=t.from;
+  form.elements.to.value=t.to;
+  form.elements.amount.value=t.amount;
+  const panel=document.getElementById('editTransferPanel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function cancelTransferEdit(){document.getElementById('editTransferPanel').classList.add('hidden');document.getElementById('editTransferForm').reset()}
+document.getElementById('editTransferForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=new FormData(e.target), t=byId(db.transfers,f.get('id'));
+  if(!t)return;
+  t.property=f.get('property');
+  t.from=f.get('from'); t.to=f.get('to');
+  t.amount=Math.round(Number(f.get('amount')));
+  cancelTransferEdit(); save();
+});
 document.getElementById('nav').addEventListener('click',e=>{let b=e.target.closest('button[data-tab]');if(!b)return;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('body section').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab))});
 
 document.getElementById('tenantForm').addEventListener('submit',e=>{
@@ -476,7 +613,10 @@ document.getElementById('paymentForm').addEventListener('input',e=>{
     const months=monthsBetween(from,to);
     if(months.length){
       const perMonth=Number(amount)/months.length;
-      preview.innerHTML=`📅 Периодът покрива <b>${months.length} месеца</b>: ${months.map(fmtMonth).join(', ')}<br>💶 Сумата на месец: <b>${money(perMonth)}</b>`;
+      const prop=byId(db.properties,form.elements.property.value);
+      const expected=prop?months.length*Number(prop.rent||0):0;
+      const warn=prop&&Math.abs(Number(amount)-expected)>0.5?`<br>⚠️ Очаквана сума за периода: <b>${money(expected)}</b> — провери сумата.`:'';
+      preview.innerHTML=`📅 Периодът покрива <b>${months.length} месеца</b>: ${months.map(fmtMonth).join(', ')}<br>💶 Сумата на месец: <b>${money(perMonth)}</b>${warn}`;
     } else {
       preview.textContent='Невалиден период';
     }
@@ -487,6 +627,7 @@ document.getElementById('paymentForm').addEventListener('input',e=>{
 
 document.getElementById('reportMonth').value=new Date().toISOString().slice(0,7);
 document.getElementById('reportMonth').addEventListener('change',report);
+document.getElementById('reportYear').addEventListener('change',yearReport);
 
 function report(){
   let v=document.getElementById('reportMonth').value;
@@ -509,6 +650,54 @@ function report(){
   document.getElementById('reportResult').innerHTML=`<p>Получени наеми за периода: <b>${money(sum)}</b></p><p>Разходи за месеца: <b>${money(monthExpenses)}</b></p><p>Нетен приход: <b>${money(sum-monthExpenses)}</b></p><p>Изчислен данък по зададената ставка: <b>${money(tax)}</b></p><p>Брой плащания: <b>${ps.length}</b></p>`;
 }
 
+function fillReportYears(){
+  const years=new Set([String(new Date().getFullYear())]);
+  db.payments.forEach(p=>{if(p.from)years.add(p.from.slice(0,4));});
+  db.properties.forEach(p=>(p.expenses||[]).forEach(e=>{if(e.date)years.add(e.date.slice(0,4));}));
+  document.getElementById('reportYear').innerHTML=[...years].sort().reverse().map(y=>`<option value="${y}">${y}</option>`).join('');
+}
+function yearReport(){
+  const y=document.getElementById('reportYear').value;
+  if(!y)return;
+  const rows=[]; let totSum=0,totExp=0,totTax=0;
+  for(let m=1;m<=12;m++){
+    const key=`${y}-${String(m).padStart(2,'0')}`;
+    let sum=0,tax=0;
+    db.payments.forEach(p=>{
+      const months=monthsBetween(p.from,p.to);
+      if(months.includes(key)){
+        const per=p.amount/months.length;
+        sum+=per;
+        const prop=byId(db.properties,p.property);
+        if(prop?.tax)tax+=per*.09;
+      }
+    });
+    let exp=0;
+    db.properties.forEach(p=>(p.expenses||[]).forEach(e=>{if(e.date&&e.date.slice(0,7)===key)exp+=Number(e.amount||0);}));
+    totSum+=sum; totExp+=exp; totTax+=tax;
+    rows.push(`<tr><td>${String(m).padStart(2,'0')}.${y}</td><td>${money(sum)}</td><td>${money(exp)}</td><td>${money(sum-exp)}</td><td>${money(tax)}</td></tr>`);
+  }
+  rows.push(`<tr><td><b>Общо</b></td><td><b>${money(totSum)}</b></td><td><b>${money(totExp)}</b></td><td><b>${money(totSum-totExp)}</b></td><td><b>${money(totTax)}</b></td></tr>`);
+  document.getElementById('yearReportResult').innerHTML=table(['Месец','Наеми','Разходи','Нето','Данък'],rows);
+}
+document.getElementById('importFile').addEventListener('change',e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(reader.result);
+      if(!data||typeof data!=='object'||!Array.isArray(data.tenants)||!Array.isArray(data.properties))throw new Error('invalid');
+      if(!confirm('Сигурен ли си? Съществуващите данни в този браузър ще бъдат заменени с данните от файла.'))return;
+      db=data;
+      ['tenants','properties','payments','deposits','transfers'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[];});
+      save();
+      alert('Данните са възстановени успешно.');
+    }catch(err){alert('Файлът не е валидно резервно копие.');}
+  };
+  reader.readAsText(file);
+  e.target.value='';
+});
 function exportData(){
   let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),
   a=document.createElement('a');
