@@ -140,20 +140,24 @@ form.row>button{width:100%}
 <section id="payments" class="hidden">
 <div class="panel"><h2>Запиши плащане</h2><form id="paymentForm" class="row">
 <div class="field"><label>Имот</label><select name="property" id="paymentProperty" required></select></div>
+<div class="field"><label>Наемател</label><select name="tenantId" id="paymentTenant"></select></div>
 <div class="field"><label>От дата</label><input name="from" type="date" required></div>
 <div class="field"><label>До дата</label><input name="to" type="date" required></div>
-<div class="field"><label>Обща получена сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
+<div class="field"><label>Наем на месец (€)</label><input name="monthly" type="number" min="0" step="1"></div>
+<div class="field"><label>Общо получено (€)</label><input name="amount" type="number" min="1" step="1" required></div>
 <button>Запази плащането</button></form>
-<p class="note">Въведи периода, за който се отнася плащането (напр. 01.05.2026 – 31.12.2026) и общата сума. Програмата автоматично изчислява колко месеца покрива и сумата на месец.</p>
+<p class="note">Въведи периода и наема на месец — програмата сама изчислява общата сума (брой месеци × наем). Общата сума можеш да коригираш ръчно, ако полученото е различно. Ориентировъчният данък се показва, ако имотът има отбелязан данък.</p>
 <div id="paymentPreview" class="note" style="margin-top:10px"></div></div>
 <div class="panel"><h2>История на плащанията</h2><div id="paymentList"></div></div>
 <div class="panel hidden" id="editPaymentPanel"><h2>Редактирай плащане</h2>
 <form id="editPaymentForm" class="row">
 <input type="hidden" name="id">
 <div class="field"><label>Имот</label><select name="property" id="editPaymentProperty" required></select></div>
+<div class="field"><label>Наемател</label><select name="tenantId" id="editPaymentTenant"></select></div>
 <div class="field"><label>От дата</label><input name="from" type="date" required></div>
 <div class="field"><label>До дата</label><input name="to" type="date" required></div>
-<div class="field"><label>Обща получена сума (€)</label><input name="amount" type="number" min="1" step="1" required></div>
+<div class="field"><label>Наем на месец (€)</label><input name="monthly" type="number" min="0" step="1"></div>
+<div class="field"><label>Общо получено (€)</label><input name="amount" type="number" min="1" step="1" required></div>
 <button type="submit">Запази промените</button><button type="button" class="secondary" onclick="cancelPaymentEdit()">Отказ</button>
 </form></div>
 </section>
@@ -271,6 +275,9 @@ function fillSelects(){
   let opts=db.properties.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   ['paymentProperty','depositProperty','editPaymentProperty','editDepositProperty','editTransferProperty'].forEach(x=>document.getElementById(x).innerHTML=opts||'<option value="">Добави първо имот</option>');
   document.getElementById('propertyTenant').innerHTML='<option value="">Без наемател</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  const tenantOpts='<option value="">Без наемател</option>'+db.tenants.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  document.getElementById('paymentTenant').innerHTML=tenantOpts;
+  document.getElementById('editPaymentTenant').innerHTML=tenantOpts;
   document.getElementById('transferProperty').innerHTML=db.properties.filter(p=>p.external).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')||'<option value="">Добави първо външен имот</option>';
 }
 
@@ -480,6 +487,9 @@ function editPayment(key){
   const form=document.getElementById('editPaymentForm');
   form.elements.id.value=p.id;
   form.elements.property.value=p.property;
+  const prop=byId(db.properties,p.property);
+  form.elements.tenantId.value=p.tenantId||(prop?prop.tenant:'')||'';
+  form.elements.monthly.value='';
   form.elements.from.value=p.from;
   form.elements.to.value=p.to;
   form.elements.amount.value=p.amount;
@@ -493,12 +503,27 @@ document.getElementById('editPaymentForm').addEventListener('submit',e=>{
   const f=new FormData(e.target), p=byId(db.payments,f.get('id'));
   if(!p)return;
   const prop=byId(db.properties,f.get('property'));
+  let amount=Number(f.get('amount'));
+  const monthly=Number(f.get('monthly'))||0;
+  if((!amount||amount<=0)&&monthly>0)amount=periodMonths(f.get('from'),f.get('to'))*monthly;
   p.property=f.get('property');
-  p.tenantName=byId(db.tenants,prop?.tenant)?.name||'';
+  p.tenantId=f.get('tenantId')||prop?.tenant||'';
+  p.tenantName=byId(db.tenants,p.tenantId)?.name||'';
   p.from=f.get('from'); p.to=f.get('to');
-  p.amount=Math.round(Number(f.get('amount')));
+  p.amount=Math.round(amount);
   delete p.months; delete p.perMonth;
   cancelPaymentEdit(); save();
+});
+document.getElementById('editPaymentForm').addEventListener('input',e=>{
+  const form=e.target.form;
+  const monthly=form.elements.monthly.value;
+  if(e.target.name!=='amount'&&monthly!==''&&form.elements.from.value&&form.elements.to.value&&new Date(form.elements.from.value)<=new Date(form.elements.to.value)){
+    form.elements.amount.value=Math.round(periodMonths(form.elements.from.value,form.elements.to.value)*Number(monthly));
+  }
+});
+document.getElementById('editPaymentProperty').addEventListener('change',e=>{
+  const prop=byId(db.properties,e.target.value);
+  if(prop)document.getElementById('editPaymentTenant').value=prop.tenant||'';
 });
 function editDeposit(key){
   const d=byId(db.deposits,key); if(!d)return;
@@ -590,11 +615,18 @@ document.getElementById('paymentForm').addEventListener('submit',e=>{
   e.preventDefault();
   let f=new FormData(e.target);
   let prop=byId(db.properties,f.get('property'));
-  const from=f.get('from'), to=f.get('to'), amount=Math.round(Number(f.get('amount')));
+  const from=f.get('from'), to=f.get('to');
+  let amount=Number(f.get('amount'));
+  const monthly=Number(f.get('monthly'))||0;
+  if((!amount||amount<=0)&&monthly>0)amount=periodMonths(from,to)*monthly;
+  amount=Math.round(amount);
+  if(!amount){alert('Въведи наем на месец или обща сума.');return;}
+  const tenantId=f.get('tenantId')||prop?.tenant||'';
   db.payments.push({
     id:id(),
     property:f.get('property'),
-    tenantName:byId(db.tenants,prop?.tenant)?.name||'',
+    tenantId:tenantId,
+    tenantName:byId(db.tenants,tenantId)?.name||'',
     from:from,
     to:to,
     amount:amount
@@ -622,7 +654,12 @@ document.getElementById('transferForm').addEventListener('submit',e=>{
 // Live preview for payment period
 document.getElementById('paymentForm').addEventListener('input',e=>{
   const form=e.target.form;
-  const from=form.elements.from.value, to=form.elements.to.value, amount=form.elements.amount.value;
+  const from=form.elements.from.value, to=form.elements.to.value;
+  const monthly=form.elements.monthly.value;
+  if(e.target.name!=='amount'&&monthly!==''&&from&&to&&new Date(from)<=new Date(to)){
+    form.elements.amount.value=Math.round(periodMonths(from,to)*Number(monthly));
+  }
+  const amount=form.elements.amount.value;
   const preview=document.getElementById('paymentPreview');
   if(from&&to&&amount){
     if(new Date(from)>new Date(to)){
@@ -630,14 +667,20 @@ document.getElementById('paymentForm').addEventListener('input',e=>{
       return;
     }
     const cnt=periodMonths(from,to);
-    const perMonth=Number(amount)/cnt;
+    const total=Number(amount);
+    const perMonth=total/cnt;
     const prop=byId(db.properties,form.elements.property.value);
     const expected=prop?cnt*Number(prop.rent||0):0;
-    const warn=prop&&Math.abs(Number(amount)-expected)>0.5?`<br>⚠️ Очаквана сума за периода: <b>${money(expected)}</b> — провери сумата.`:'';
-    preview.innerHTML=`📅 Периодът покрива <b>${cnt} мес.</b><br>💶 Сумата на месец: <b>${money(perMonth)}</b>${warn}`;
+    const warn=prop&&Math.abs(total-expected)>0.5?`<br>⚠️ Очаквана сума за периода: <b>${money(expected)}</b> — провери сумата.`:"";
+    const taxInfo=prop&&prop.tax?`<br>🧾 Ориентировъчен данък 9%: <b>${money(total*.09)}</b>`:'';
+    preview.innerHTML=`📅 Периодът покрива <b>${cnt} мес.</b><br>💶 Общо: <b>${money(total)}</b> · на месец: <b>${money(perMonth)}</b>${taxInfo}${warn}`;
   } else {
     preview.textContent='';
   }
+});
+document.getElementById('paymentProperty').addEventListener('change',e=>{
+  const prop=byId(db.properties,e.target.value);
+  if(prop)document.getElementById('paymentTenant').value=prop.tenant||'';
 });
 
 document.getElementById('reportMonth').value=new Date().toISOString().slice(0,7);
@@ -722,7 +765,7 @@ function getPropertyDebt(propId){
   const prop=byId(db.properties,propId);
   if(!prop)return {paidThrough:null, owedAmount:0, owedFrom:null, owedTo:null, overdue:false};
   const rent=Number(prop.rent)||0;
-  const props=db.payments.filter(p=>p.property===propId);
+  const props=db.payments.filter(p=>p.property===propId&&(!p.tenantId||p.tenantId===prop.tenant));
   const paid=props.reduce((s,p)=>s+Number(p.amount||0),0);
   let S=prop.startDate||(props.length?props.map(p=>p.from).sort()[0]:null);
   if(!S)S=iso(new Date()).slice(0,7)+'-01';
